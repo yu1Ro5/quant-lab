@@ -188,7 +188,7 @@ class DailyTests(unittest.TestCase):
                             date(2026, 11, 16), date(2026, 11, 17))
 
     def test_saves_csv_parquet_metadata_and_backtest_compatible(self) -> None:
-        from quant_lab.backtest.data import load_parquet
+        from quant_lab.market_data.data import load_parquet
 
         data = daily.normalize(pd.concat([frame("2026-11-17"), frame()]),
                                ["2026-11-16", "2026-11-17"],

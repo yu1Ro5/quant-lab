@@ -4,9 +4,9 @@ from pathlib import Path
 import pandas as pd
 
 from quant_lab.backtest.broker import DummyBroker
-from quant_lab.backtest.data import load_parquet
 from quant_lab.backtest.engine import BacktestEngine
 from quant_lab.backtest.strategy import BreakoutStrategy
+from quant_lab.market_data.data import load_parquet
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_PATH = PROJECT_ROOT / "tests/fixtures/backtest_sample.parquet"
