@@ -1,32 +1,13 @@
 """実験系の値オブジェクト。価格はUSD、時刻はUTC。"""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import pandas as pd
 
-
-@dataclass(frozen=True)
-class Bar:
-    start: pd.Timestamp
-    end: pd.Timestamp
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
-
-
-@dataclass(frozen=True)
-class Session:
-    date: str
-    open: pd.Timestamp
-    close: pd.Timestamp
-    bars: tuple[Bar, ...] = ()
-
-
-@dataclass(frozen=True)
-class EntrySignal:
-    details: dict[str, float] = field(default_factory=dict)
+from quant_lab.market_data.models import Bar as Bar
+from quant_lab.market_data.models import PreparedData as PreparedData
+from quant_lab.market_data.models import Session as Session
+from quant_lab.strategies.entry.models import EntrySignal as EntrySignal
 
 
 @dataclass(frozen=True)
@@ -71,14 +52,6 @@ class CompletedTrade:
     sec_fee: float = 0.0
     finra_fee: float = 0.0
     cat_fee: float = 0.0
-
-
-@dataclass
-class PreparedData:
-    sessions: list[Session] = field(default_factory=list)
-    exclusions: list[dict[str, str]] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
-    total_sessions: int = 0
 
 
 @dataclass

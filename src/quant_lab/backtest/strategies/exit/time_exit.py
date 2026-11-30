@@ -5,8 +5,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from quant_lab._validation import ConfigError, integer
+
 from ...models import Bar, ExitDecision, Position
-from ...validation import ConfigError, integer
 from .fixed_stop import FixedStop
 
 

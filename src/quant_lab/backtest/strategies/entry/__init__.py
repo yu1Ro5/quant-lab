@@ -1,6 +1,5 @@
-"""entry戦略の公開インターフェース。"""
+"""従来の import パスとの互換用。"""
 
-from .base import EntryStrategy
-from .orb import Orb
+from quant_lab.strategies.entry import EntryStrategy, Orb
 
 __all__ = ["EntryStrategy", "Orb"]

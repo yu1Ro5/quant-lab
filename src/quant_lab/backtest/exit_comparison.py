@@ -11,12 +11,13 @@ from uuid import uuid4
 import pandas as pd
 import yaml
 
+from quant_lab._validation import ConfigError, mapping, text
+
 from .broker_fees import fee_model_metadata
 from .comparison_inputs import snapshot_inputs, verify_inputs
 from .config import ComponentConfig, UniqueKeyLoader, load_config, parse_config
 from .exit_report import write_exit_html
 from .runner import run_experiment
-from .validation import ConfigError, mapping, text
 
 
 def run_exit_comparison(path: str | Path, *, diagnostic: bool = False) -> Path:

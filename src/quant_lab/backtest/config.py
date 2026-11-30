@@ -9,8 +9,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from quant_lab._validation import ConfigError, integer, mapping, number, text
+
 from .registry import ENTRY, EXIT, SIZING, Registry
-from .validation import ConfigError, integer, mapping, number, text
 
 __all__ = ["ConfigError", "ExperimentConfig", "load_config", "parse_config"]
 

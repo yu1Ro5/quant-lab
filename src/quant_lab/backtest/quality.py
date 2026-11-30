@@ -14,8 +14,13 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
+from quant_lab.market_data.data import (
+    NUMERIC_COLUMNS,
+    REQUIRED_COLUMNS,
+    DataValidationError,
+)
+
 from .config import ExperimentConfig
-from .data import NUMERIC_COLUMNS, REQUIRED_COLUMNS, DataValidationError
 from .quality_daily import compare_daily
 from .sessions import prepare_sessions
 
