@@ -4,13 +4,14 @@ import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from math import isfinite
 from threading import Lock
 from time import monotonic as monotonic_clock
 from typing import Literal, Protocol
+from zoneinfo import ZoneInfo
 
 from quant_lab.integrations.webull.market_subscription import (
     MarketSubscriptionAPI,
@@ -20,6 +21,7 @@ from quant_lab.integrations.webull.market_subscription import (
 logger = logging.getLogger(__name__)
 DEFAULT_STALL_SECONDS = 30.0
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_EASTERN = ZoneInfo("America/New_York")
 
 
 @dataclass(frozen=True)
@@ -52,16 +54,26 @@ class MarketStreamClient(Protocol):
 def _normalize_trade(payload: object, received_at: datetime) -> MarketTrade:
     basic = getattr(payload, "basic", None)
     symbol = getattr(basic, "symbol", None)
-    trade_time = getattr(payload, "time", None)
+    wall_time = getattr(payload, "time", None)
+    timestamp = getattr(basic, "timestamp", None)
     price = getattr(payload, "price", None)
     volume = getattr(payload, "volume", None)
 
     if not isinstance(symbol, str) or not symbol or any(c.isspace() for c in symbol):
         raise ValueError("invalid symbol")
-    # Contemporary Unix milliseconds have 13 digits; reject seconds and
-    # microseconds rather than converting them to plausible-looking trade times.
-    if not isinstance(trade_time, str) or not re.fullmatch(r"[1-9][0-9]{12}", trade_time):
-        raise ValueError("invalid trade time")
+    if type(timestamp) is not int or not 10**12 <= timestamp < 10**13:
+        raise ValueError("invalid basic.timestamp")
+    if not isinstance(wall_time, str) or not re.fullmatch(
+        r"(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]", wall_time
+    ):
+        raise ValueError("invalid Tick.time")
+
+    # The SDK timestamp supplies the Eastern date. Its clock may have
+    # crossed a second or bar boundary since the time in Tick.time.
+    date_anchor = (_EPOCH + timedelta(milliseconds=timestamp)).astimezone(_EASTERN)
+    trade_local = datetime.combine(date_anchor.date(), time.fromisoformat(wall_time), _EASTERN)
+    if trade_local.utcoffset() != trade_local.replace(fold=1).utcoffset():
+        raise ValueError("ambiguous or nonexistent Eastern trade time")
     if not isinstance(price, Decimal) or not price.is_finite() or price <= 0:
         raise ValueError("invalid trade price")
     if not isinstance(volume, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", volume):
@@ -72,7 +84,7 @@ def _normalize_trade(payload: object, received_at: datetime) -> MarketTrade:
 
     return MarketTrade(
         symbol=symbol,
-        trade_time=_EPOCH + timedelta(milliseconds=int(trade_time)),
+        trade_time=trade_local.astimezone(UTC),
         received_at=received_at,
         price_usd=price,
         quantity_shares=quantity,

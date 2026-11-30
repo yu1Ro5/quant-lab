@@ -83,7 +83,7 @@ SDKの接続・受信ループを開始する。接続成功コールバック�
 [日本向け配信仕様](https://developer.webull.co.jp/apis/docs/market-data-api/data-streaming-api/)
 
 `on_trade` が受け取る `MarketTrade` は、銘柄と配信種別のほか、
-5分区間の割り当てに使う `trade_time`（`Tick.time` から変換したUTC）と、
+5分区間の割り当てに使う `trade_time`（米東部の日付と `Tick.time` を組み合わせた秒精度のUTC）と、
 SDKコールバック入口の `received_at`（UTC）を持つ。価格は1株あたりのUSD、
 数量はその約定の株数で、どちらも `Decimal` で保持する。
 確定足は後続機能で `market_data.models.Bar` に変換する。
@@ -98,9 +98,12 @@ SDKの `on_disconnect` が発火すると、そのインスタンスは
 
 リポジトリの `uv.lock` にWebull SDKは含まれていないため、#45・#91で使用した
 [公式SDK 3.1.2](https://pypi.org/project/webull-openapi-python-sdk/3.1.2/) の
-ソースでコールバックとデコード後の型を確認した。日本向けMQTT仕様は
-`Tick.time`・`volume` の単位を明記していない。相場HTTP APIの時刻仕様と
-米国株の約定明細の意味に沿ってUnixミリ秒・株数を採用し、時刻の単位を推測して
-変換する処理は設けていない。本番配信での項目の単位・配信範囲・履歴足との
-一致は未確認であり、5分足の品質を判断する前に照合が必要。
-[日本向けHTTP仕様](https://developer.webull.co.jp/apis/docs/market-data-api/data-api/)
+ソースでコールバックとデコード後の型を確認した。日本向け本番の通常取引中に
+AAPLの `Tick.time` が米東部の `HH:MM:SS` 形式で届くことを確認した。
+`basic.timestamp` はSDKと同様にUnixミリ秒で読み、米東部の日付を得るために使う。
+実測では両フィールドが異なる秒を示す場合があったため、約定の時・分・秒は
+`Tick.time` から取り、小数秒は付加しない。
+
+Macの読み取り専用検証では、一時スクリプトでこの時刻変換を行い、受信188件すべての
+正規化と正常切断を確認した。M2本体に変換を移した後の実接続、米東部の日付を
+またぐ配信、数量の単位と履歴足との照合は未確認。
