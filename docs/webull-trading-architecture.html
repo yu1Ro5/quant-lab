@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webull証券と自動売買システムの機能構成図</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --market: light-dark(#087b68, #5ee0bf);
+  --pre: light-dark(#215fbc, #8cb8ff);
+  --post: light-dark(#6743b2, #cab3ff);
+  --ops: light-dark(#924d0d, #ffc27b);
+  --control: light-dark(#385c78, #a8c9e3);
+  --shared: light-dark(#276579, #85d7e8);
+}
+body {
+  margin: 0;
+  padding: 12px;
+  background: Canvas;
+  color: CanvasText;
+  font-family: system-ui, sans-serif;
+}
+.architecture {
+  --edge: color-mix(in srgb, CanvasText 19%, Canvas);
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: minmax(92px, .9fr) minmax(115px, 1.1fr) minmax(0, 5fr);
+  gap: 6px;
+  max-inline-size: 1660px;
+  margin-inline: auto;
+  font-size: 13px;
+  line-height: 1.33;
+}
+.architecture h2, .architecture h3, .architecture p { margin: 0; }
+.architecture h2 { font-size: 15px; padding: 5px 7px 0; }
+.architecture h3 { font-size: 13px; margin-block-end: 4px; color: var(--accent); }
+.architecture small { display: block; font-size: 12px; }
+.frame { border: 1px solid var(--edge); border-radius: 9px; z-index: -1; }
+.broker { grid-area: 1/1/8/2; }
+.system { grid-area: 1/3/8/4; }
+.broker-title { grid-area: 1/1; }
+.system-title { grid-area: 1/3; }
+.market-api { grid-area: 3/1; --accent: var(--market); }
+.market { grid-area: 3/3; --accent: var(--market); }
+.signal { grid-area: 4/3; }
+.trading-api { grid-area: 5/1/7/2; --accent: var(--control); }
+.pre { grid-area: 5/3; --accent: var(--pre); }
+.post { grid-area: 6/3; --accent: var(--post); }
+.ops { grid-area: 7/3; --accent: var(--ops); margin-block-end: 6px; }
+.panel {
+  min-width: 0;
+  margin-inline: 5px;
+  padding: 5px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 43%, Canvas);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 10%, Canvas);
+}
+.api { display: grid; align-content: center; overflow-wrap: anywhere; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 4px; }
+.pre .tiles, .post .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1040px) {
+  .pre .tiles:last-child, .post .tiles:last-child { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.tile {
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--accent) 4%, Canvas);
+  overflow-wrap: anywhere;
+}
+.shared { --accent: var(--shared); background: color-mix(in srgb, var(--shared) 15%, Canvas); }
+.send { border-color: var(--pre); }
+.architecture .caption { font-size: 11px; text-align: center; padding-block: 2px; }
+.wire { display: grid; align-content: center; text-align: center; font-size: 11px; gap: 2px; }
+.line { border-top: 1px solid currentColor; }
+.market-wire { grid-area: 3/2; color: var(--market); }
+.pre-wire { grid-area: 5/2; color: var(--pre); }
+.post-wire { grid-area: 6/2; color: var(--post); }
+
+@media (min-width: 1040px) {
+  .architecture { grid-template-columns: 108px 140px minmax(0, 1fr) minmax(0, 1fr); }
+  .broker { grid-area: 1/1/7/2; }
+  .system { grid-area: 1/3/7/5; }
+  .market { grid-area: 3/3/4/5; }
+  .market .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .trading-api { grid-area: 5/1/6/2; }
+  .pre { grid-area: 5/3; margin-inline-end: 0; }
+  .post { grid-area: 5/4; margin-inline-start: 0; }
+  .pre-wire, .post-wire { grid-area: 5/2; align-self: center; }
+  .pre-wire { transform: translateY(-65%); }
+  .post-wire { transform: translateY(65%); }
+  .ops { grid-area: 6/3/7/5; }
+  .ops .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 490px) {
+  body { padding: 6px; }
+  .architecture { grid-template-columns: 68px 81px minmax(0, 1fr); gap: 4px 2px; }
+  .architecture h2 { font-size: 13px; padding-inline: 3px; }
+  .panel { margin-inline: 2px; }
+  .tiles, .pre .tiles, .post .tiles { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main class="architecture" aria-label="Webull証券と自動売買システムの機能構成">
+<div class="frame broker" aria-hidden="true"></div>
+<div class="frame system" aria-hidden="true"></div>
+<h2 class="broker-title">Webull証券</h2>
+<h2 class="system-title">自動売買システム</h2>
+<section class="panel api market-api"><h3>Market Data API</h3>
+<small>相場配信・履歴足</small>
+</section>
+<div class="wire market-wire"><span>← 配信登録・履歴足取得</span><span class="line" aria-hidden="true"></span><span>→ ティック・履歴足</span></div>
+<section class="panel market"><h3>相場情報処理機能</h3>
+<div class="tiles"><div class="tile"><strong>配信登録</strong><small>Market Data APIにストリーミング配信を登録</small></div>
+<div class="tile"><strong>相場受信</strong><small>Market Data APIのストリームから相場情報を受信</small></div>
+<div class="tile"><strong>5分足の確定</strong><small>ティックを5分足に集計し、欠損を補完</small></div>
+<div class="tile"><strong>相場データ保存</strong><small>受信した生データと確定5分足をDBなどに保存</small></div>
+<div class="tile"><strong>戦略判定</strong><small>確定足と建玉から売買・見送りを判定</small></div></div>
+</section>
+<p class="signal caption">↓ 売買シグナル（買い・売りのみ）</p>
+<section class="panel api trading-api"><h3>Trading API</h3>
+<small>注文・口座・取引イベント</small>
+</section>
+<div class="wire pre-wire"><span>← 発注送信・必要時の口座照会</span><span class="line" aria-hidden="true"></span><span>→ 発注応答・口座情報</span></div>
+<section class="panel pre"><h3>注文処理機能 › 発注前処理・送信</h3>
+<div class="tiles"><div class="tile"><strong>注文候補の作成</strong><small>売買シグナルを数量・注文種別・価格条件付きの候補に変換</small></div>
+<div class="tile"><strong>発注実行の調停</strong><small>口座単位でリスク判定から送信までを直列化</small></div>
+<div class="tile"><strong>発注前リスク判定</strong><small>買付余力・資金拘束・建玉・損失上限を確認</small></div>
+<div class="tile"><strong>発注意図の保存・重複送信防止</strong><small>注文内容と送信中の状態を保存し二重送信を防止</small></div>
+<div class="tile send"><strong>発注送信</strong><small>許可・保存済みの注文をTrading APIへ送信</small></div></div>
+<p class="caption">発注前後で使う共通機能</p>
+<div class="tiles"><div class="tile shared"><strong>Webullへの発注・取消／注文・口座情報の取得</strong><small>発注・取消を実行し、注文状態や残高・建玉を取得</small></div>
+<div class="tile shared"><strong>口座照合</strong><small>Webullと内部の注文・約定・建玉・残高を突き合わせ</small></div>
+<div class="tile shared"><strong>取引状態保存</strong><small>注文内容と送信中の状態を発注前に保存</small></div></div>
+</section>
+<div class="wire post-wire"><span>← 取引イベント購読・必要時の照会や取消</span><span class="line" aria-hidden="true"></span><span>→ 注文・約定通知、照会や取消の応答</span></div>
+<section class="panel post"><h3>注文処理機能 › 発注後処理</h3>
+<div class="tiles"><div class="tile"><strong>取引イベントの購読・再接続</strong><small>注文・約定通知を購読し、切断時に再接続</small></div>
+<div class="tile"><strong>注文状態の追跡</strong><small>受付・約定・取消などの状態を追跡し、不明時に照会</small></div>
+<div class="tile"><strong>約定反映</strong><small>受け取った約定を重複なく内部建玉に反映</small></div></div>
+<p class="caption">発注前後で使う共通機能</p>
+<div class="tiles"><div class="tile shared"><strong>Webullへの発注・取消／注文・口座情報の取得</strong><small>発注・取消を実行し、注文状態や残高・建玉を取得</small></div>
+<div class="tile shared"><strong>口座照合</strong><small>Webullと内部の注文・約定・建玉・残高を突き合わせ</small></div>
+<div class="tile shared"><strong>取引状態保存</strong><small>注文状態・約定・建玉の更新を同じ保存先に記録</small></div></div>
+</section>
+<section class="panel ops"><h3>運用機能</h3>
+<div class="tiles"><div class="tile"><strong>ライブ処理の実行制御</strong><small>稼働の開始・終了に合わせて配信を起動・終了し、確定足を戦略判定に渡す</small></div>
+<div class="tile"><strong>セッション開始・終了判定</strong><small>市場カレンダーから稼働開始・終了を判定</small></div>
+<div class="tile"><strong>緊急停止</strong><small>新規発注を遮断し、再起動後も停止を維持</small></div>
+<div class="tile"><strong>異常検知</strong><small>配信途絶・API障害・口座の不一致を検知</small></div>
+<div class="tile"><strong>通知送信</strong><small>異常と停止理由を運用者に通知</small></div>
+<div class="tile"><strong>本番発注の有効化判定</strong><small>移行承認と有効化設定を確認し、本番発注を許可</small></div>
+<div class="tile"><strong>起動時の復旧・発注再開判定</strong><small>相場・未解決注文・口座を確認し、発注再開の可否を判定</small></div>
+<div class="tile"><strong>停止中の未約定注文・保有の扱い</strong><small>停止中も約定を反映し、残注文の取消と保有の決済を扱う</small></div></div>
+</section>
+</main>
+</body>
+</html>
