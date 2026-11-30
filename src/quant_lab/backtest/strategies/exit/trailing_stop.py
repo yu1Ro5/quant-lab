@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass, field
 
+from quant_lab._validation import number
+
 from ...models import Bar, ExitDecision, Position
-from ...validation import number
 from .fixed_stop import FixedStop
 
 

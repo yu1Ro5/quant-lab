@@ -11,7 +11,7 @@ from .fixtures import candles, configuration
 class EntryTests(unittest.TestCase):
     def test_orb_requires_six_closed_opening_bars_and_strict_breakout(self):
         from quant_lab.backtest.models import Session
-        from quant_lab.backtest.strategies.entry import Orb
+        from quant_lab.strategies.entry import Orb
 
         session = prepare_sessions(candles(), parse_config(configuration())).sessions[0]
         context = Session(session.date, session.open, session.close)

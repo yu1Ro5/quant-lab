@@ -3,13 +3,14 @@
 from collections.abc import Callable
 from typing import Any, Generic, TypeVar
 
-from .strategies import FixedShares, FixedStop, Orb
-from .strategies.entry import EntryStrategy
+from quant_lab._validation import ConfigError
+from quant_lab.strategies.entry import EntryStrategy, Orb
+
+from .strategies import FixedShares, FixedStop
 from .strategies.exit import ExitStrategy
 from .strategies.exit.time_exit import TimeExit
 from .strategies.exit.trailing_stop import TrailingStop
 from .strategies.sizing import SizingStrategy
-from .validation import ConfigError
 
 T = TypeVar("T")
 

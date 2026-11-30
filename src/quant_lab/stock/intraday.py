@@ -10,18 +10,26 @@ import math
 import socket
 import subprocess
 import sys
-import time
 from datetime import date, datetime, timedelta, timezone
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
-from quant_lab.backtest.data import validate_data
-from quant_lab.stock.daily import NY, SYMBOL, VALUES, DailyError
-from quant_lab.stock.storage import publish
+from quant_lab.integrations.moomoo.daily import SYMBOL as SYMBOL
+from quant_lab.integrations.moomoo.intraday import QuoteClient as QuoteClient
+from quant_lab.integrations.moomoo.intraday import assess as assess
+from quant_lab.integrations.moomoo.intraday import (
+    completed_sessions as completed_sessions,
+)
+from quant_lab.market_data.aggregation import aggregate as aggregate
+from quant_lab.market_data.aggregation import compare as compare
+from quant_lab.market_data.data import validate_data as validate_data
+from quant_lab.market_data.storage import publish
+from quant_lab.market_data.us_equity import NY as NY
+from quant_lab.market_data.us_equity import VALUES as VALUES
+from quant_lab.market_data.us_equity import DailyError as DailyError
 
 DEFAULT = Path("data/stock/aapl_5m_2026")
 HISTORY_DOC = "https://openapi.moomoo.com/moomoo-api-doc/en/quote/request-history-kline.html"
@@ -30,148 +38,6 @@ TERMS = "https://www.moomoo.com/ja/terms/japan"
 
 def json_bytes(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-
-
-class QuoteClient:
-    """全APIを直列化。最大3回再試行し、権限・履歴枠不足は再試行しない。"""
-
-    def __init__(self, ctx: Any, sdk: Any, *, pause: Any = time.sleep) -> None:
-        self.ctx, self.sdk, self.pause = ctx, sdk, pause
-        self.calls = 0
-        self.retries = 0
-
-    def call(self, method: str, **kwargs: Any) -> Any:
-        for attempt in range(4):
-            self.pause(1.1 if attempt == 0 else 5 * 2 ** (attempt - 1))
-            self.calls += 1
-            try:
-                result = getattr(self.ctx, method)(**kwargs)
-                if result[0] == self.sdk.RET_OK:
-                    return result
-                message = str(result[1])
-            except (OSError, TimeoutError) as error:
-                message = str(error)
-            lower = message.lower()
-            permanent = any(word in lower for word in
-                            ("permission", "quota", "权限", "権限", "额度", "login", "登录"))
-            transient = any(word in lower for word in (
-                "frequen", "rate limit", "too many", "timeout", "timed out", "network",
-                "temporar", "connection", "频", "頻", "超时", "连接"))
-            if permanent or not transient or attempt == 3:
-                raise DailyError(f"{method}失敗（再試行{attempt}回）: {message}")
-            self.retries += 1
-        raise AssertionError("unreachable")
-
-    def history(self, start: date, end: date, *, daily: bool = False,
-                sample: bool = False) -> pd.DataFrame:
-        pages = []
-        key = None
-        seen = set()
-        for _ in range(200):
-            _, data, next_key = self.call(
-                "request_history_kline", code=SYMBOL, start=start.isoformat(),
-                end=end.isoformat(), ktype=self.sdk.KLType.K_DAY if daily else self.sdk.KLType.K_5M,
-                autype=self.sdk.AuType.NONE, extended_time=False,
-                max_count=1000, page_req_key=key)
-            pages.append(data)
-            if next_key is None or sample:
-                return pd.concat(pages, ignore_index=True)
-            if next_key in seen:
-                raise DailyError("ページキー循環")
-            seen.add(next_key)
-            key = next_key
-        raise DailyError("ページ数が上限200を超えました")
-
-
-def completed_sessions(calendar: list[dict[str, str]], end: date,
-                       now: datetime | None = None) -> list[dict[str, str]]:
-    current = (now or datetime.now(timezone.utc)).astimezone(NY)
-    sessions = []
-    for entry in calendar:
-        day = date.fromisoformat(entry["time"])
-        if entry["trade_date_type"] not in ("WHOLE", "MORNING"):
-            raise DailyError(f"未対応の立会種別: {entry}")
-        closing = pd.Timestamp(f"{day} {'13:00' if entry['trade_date_type'] == 'MORNING' else '16:00'}",
-                               tz=NY)
-        # 引け直後の配信遅延も避けるため、終了から15分待つ。
-        if day <= end and closing + pd.Timedelta(minutes=15) <= current:
-            sessions.append(entry)
-    return sorted(sessions, key=lambda item: item["time"])
-
-
-def assess(raw: pd.DataFrame, sessions: list[dict[str, str]]) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """終了ラベルの仮説で検証。欠落は警告として列挙し、一切補間しない。"""
-    if raw.empty or not {"time_key", *VALUES}.issubset(raw.columns):
-        raise DailyError("空データまたは必須列不足")
-    if "code" in raw and not raw.code.eq(SYMBOL).all():
-        raise DailyError("銘柄不一致")
-    eastern = pd.to_datetime(raw.time_key, errors="raise")
-    if eastern.dt.tz is not None:
-        raise DailyError("SDK time_keyはnaiveな米国東部時間を想定しています")
-    eastern = eastern.dt.tz_localize(NY, ambiguous="raise", nonexistent="raise")
-    data = raw[VALUES].copy()
-    data["datetime"] = eastern.dt.tz_convert("UTC")
-    data = validate_data(data)
-    data["datetime_et"] = data.datetime.dt.tz_convert(NY)
-    data["date"] = data.datetime_et.dt.strftime("%Y-%m-%d")
-    data["interval_start_utc"] = data.datetime - pd.Timedelta(minutes=5)
-    expected: dict[str, pd.DatetimeIndex] = {}
-    for item in sessions:
-        day = item["time"]
-        close = "13:00" if item["trade_date_type"] == "MORNING" else "16:00"
-        expected[day] = pd.date_range(day + " 09:35", day + " " + close, freq="5min", tz=NY)
-    if not set(data.date).issubset(expected):
-        raise DailyError("カレンダーに存在しない取引日の足があります")
-    details: list[dict[str, Any]] = []
-    for day, grid in sorted(expected.items()):
-        observed = pd.DatetimeIndex(data.loc[data.date == day, "datetime_et"])
-        extra = observed.difference(grid)
-        if len(extra):
-            raise DailyError(f"立会時間外・5分グリッド外（終了ラベル仮説）: {extra.tolist()[:5]}")
-        missing = grid.difference(observed)
-        details.append(dict(date=day, expected=len(grid), actual=len(observed),
-                            missing=[stamp.isoformat() for stamp in missing],
-                            complete=not len(missing)))
-    missing_count = sum(len(item["missing"]) for item in details)
-    quality = dict(status="needs_review" if missing_count else "passed",
-                   expected_bars=sum(len(grid) for grid in expected.values()),
-                   actual_bars=len(data), missing_bars=missing_count,
-                   gap_cause="halt_or_provider_gap_unconfirmed", sessions=details,
-                   zero_volume_bars=int(data.volume.eq(0).sum()),
-                   fractional_volume_bars=int(np.not_equal(data.volume, np.floor(data.volume)).sum()),
-                   duplicates=0, missing_ohlcv=0, outside_session=0,
-                   source_sorted=bool(eastern.is_monotonic_increasing))
-    return data[["datetime", "datetime_et", "interval_start_utc", "date", *VALUES]], quality
-
-
-def aggregate(data: pd.DataFrame, quality: dict[str, Any]) -> pd.DataFrame:
-    result = data.sort_values("datetime").groupby("date").agg(
-        open=("open", "first"), high=("high", "max"), low=("low", "min"),
-        close=("close", "last"), volume=("volume", "sum"), bars=("close", "size")).reset_index()
-    complete = {item["date"]: item["complete"] for item in quality["sessions"]}
-    result["complete"] = result.date.map(complete)
-    return result
-
-
-def compare(aggregated: pd.DataFrame, reference: pd.DataFrame) -> pd.DataFrame:
-    """外部データ側だけの日も隠さず残す。差分に勝手な許容差を設けない。"""
-    ref = reference.copy()
-    ref.columns = [str(name).lower() for name in ref.columns]
-    if not {"date", *VALUES}.issubset(ref):
-        raise DailyError("比較CSVはdate,open,high,low,close,volumeが必要です（未調整）")
-    ref["date"] = pd.to_datetime(ref.date, errors="raise").dt.strftime("%Y-%m-%d")
-    if ref.date.duplicated().any():
-        raise DailyError("比較データの日付重複")
-    check = ref[VALUES].copy()
-    check["datetime"] = pd.to_datetime(ref.date, utc=True)
-    validate_data(check)
-    out = aggregated.merge(ref[["date", *VALUES]], on="date", how="outer",
-                           suffixes=("_5m", "_reference"), indicator=True)
-    out["match_status"] = out["_merge"].astype(str).map(
-        {"both": "compared", "left_only": "aggregate_only", "right_only": "reference_only"})
-    for col in VALUES:
-        out[col + "_delta"] = out[col + "_5m"] - pd.to_numeric(out[col + "_reference"])
-    return out.drop(columns="_merge").sort_values("date")
 
 
 def fetch(client: QuoteClient, start: date, end: date, base: Path,

@@ -4,10 +4,11 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from quant_lab.market_data.data import DataValidationError, load_parquet
+
 from .broker import DummyBroker
 from .config import ConfigError, load_config
 from .cost_sensitivity import run_cost_comparison
-from .data import DataValidationError, load_parquet
 from .engine import BacktestEngine
 from .exit_comparison import run_exit_comparison
 from .metrics import calculate_metrics

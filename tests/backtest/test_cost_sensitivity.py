@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 import yaml
 
+from quant_lab._validation import ConfigError
 from quant_lab.backtest.cost_sensitivity import break_even, run_cost_comparison
-from quant_lab.backtest.data import DataValidationError
 from quant_lab.backtest.intraday_engine import ExperimentEngine
-from quant_lab.backtest.validation import ConfigError
+from quant_lab.market_data.data import DataValidationError
 
 from .fixtures import candles, configuration
 

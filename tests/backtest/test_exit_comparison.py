@@ -5,8 +5,8 @@ from pathlib import Path
 
 import yaml
 
+from quant_lab._validation import ConfigError
 from quant_lab.backtest.exit_comparison import run_exit_comparison
-from quant_lab.backtest.validation import ConfigError
 from tests.backtest.fixtures import candles, configuration
 
 
@@ -68,8 +68,8 @@ class ExitComparisonTests(unittest.TestCase):
     def test_formal_gate_and_snapshot_tampering(self):
         from unittest.mock import patch
 
-        from quant_lab.backtest.data import DataValidationError
         from quant_lab.backtest.intraday_engine import ExperimentEngine
+        from quant_lab.market_data.data import DataValidationError
 
         with tempfile.TemporaryDirectory() as tmp:
             path, _ = self.setup_files(Path(tmp))

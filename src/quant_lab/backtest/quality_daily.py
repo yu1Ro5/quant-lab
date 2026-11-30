@@ -5,8 +5,9 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from quant_lab.market_data.data import NUMERIC_COLUMNS, validate_data
+
 from .config import ExperimentConfig
-from .data import NUMERIC_COLUMNS, validate_data
 
 
 def compare_daily(

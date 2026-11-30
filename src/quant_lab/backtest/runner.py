@@ -15,9 +15,10 @@ from uuid import uuid4
 import pandas as pd
 import yaml
 
+from quant_lab.market_data.data import DataValidationError
+
 from .broker_fees import fee_model_metadata
 from .config import ExperimentConfig, parse_config
-from .data import DataValidationError
 from .intraday_engine import ExperimentEngine
 from .quality import assess_quality, read_json, sha256, write_quality
 from .report import write_reports

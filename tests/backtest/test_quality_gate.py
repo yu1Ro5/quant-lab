@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 from quant_lab.backtest.config import parse_config
-from quant_lab.backtest.data import DataValidationError
 from quant_lab.backtest.runner import run_experiment
+from quant_lab.market_data.data import DataValidationError
 
 from .fixtures import candles, configuration
 
