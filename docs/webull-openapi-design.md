@@ -69,3 +69,38 @@ stateDiagram-v2
 **欠損・切断。** 必要な足が欠けたり相場接続が切れたりした場合、新規エントリーを止めます。復旧後にWebull履歴で足を補っても、停止中に過ぎたブレイクを遡って発注しません。既存注文と保有の照合は継続し、照合先も切断中なら再接続時に突き合わせます。
 
 **緊急停止と再開。** 緊急停止で新規発注を遮断し、再起動後も停止を維持します。監視と照合を続け、停止前に送信した注文の約定も反映します。未約定注文の取消と保有の決済は、それぞれ独立した操作として扱います。相場の欠損が解消し、注文・約定・保有の照合が済み、結果不明の注文が解消したうえで、運用者が停止を解除します。
+
+## 4. 相場受信（M2）のインターフェース
+
+米国株の `TICK`（約定明細）を受信する。起動側は、未接続の
+`DataStreamingClient` と公式SDKの `MarketDataStreaming` クラスを
+`MarketStream(client, MarketDataStreaming, symbols, on_trade)` に渡し、
+SDKの接続・受信ループを開始する。接続成功コールバックがその接続の
+セッションIDを使い、`register_market_subscription()` で登録する。
+受信側はSDKがデコードした `on_quotes_message(client, topic, payload)` の
+`tick` トピックを扱う。板情報の `QUOTE` と相場概況の `SNAPSHOT` は
+約定明細の集計には使わない。
+[日本向け配信仕様](https://developer.webull.co.jp/apis/docs/market-data-api/data-streaming-api/)
+
+`on_trade` が受け取る `MarketTrade` は、銘柄と配信種別のほか、
+5分区間の割り当てに使う `trade_time`（`Tick.time` から変換したUTC）と、
+SDKコールバック入口の `received_at`（UTC）を持つ。価格は1株あたりのUSD、
+数量はその約定の株数で、どちらも `Decimal` で保持する。
+確定足は後続機能で `market_data.models.Bar` に変換する。
+
+`status(symbol)` で銘柄ごとの状態を確認する。HTTP 200で受信途絶の計測を
+開始し、対象銘柄の有効な約定を受け取るたびに単調時計の基準を更新する。
+初期値は30秒で、設定した秒数以上経過すると `STALLED` を返す。
+SDKの `on_disconnect` が発火すると、そのインスタンスは
+`DISCONNECTED` を返す。途絶は閑散時にも起こり得るため、約定の鮮度や
+配信の完全性は後続の品質判定で確認する。時計はテストで差し替えられる。SDK内でデコードに失敗した場合は、
+そのSDKの受信ループのエラー処理に従う。
+
+リポジトリの `uv.lock` にWebull SDKは含まれていないため、#45・#91で使用した
+[公式SDK 3.1.2](https://pypi.org/project/webull-openapi-python-sdk/3.1.2/) の
+ソースでコールバックとデコード後の型を確認した。日本向けMQTT仕様は
+`Tick.time`・`volume` の単位を明記していない。相場HTTP APIの時刻仕様と
+米国株の約定明細の意味に沿ってUnixミリ秒・株数を採用し、時刻の単位を推測して
+変換する処理は設けていない。本番配信での項目の単位・配信範囲・履歴足との
+一致は未確認であり、5分足の品質を判断する前に照合が必要。
+[日本向けHTTP仕様](https://developer.webull.co.jp/apis/docs/market-data-api/data-api/)
