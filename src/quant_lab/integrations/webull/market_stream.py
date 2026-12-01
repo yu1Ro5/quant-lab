@@ -3,37 +3,25 @@
 import logging
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from math import isfinite
 from threading import Lock
 from time import monotonic as monotonic_clock
-from typing import Literal, Protocol
+from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from quant_lab.integrations.webull.market_subscription import (
     MarketSubscriptionAPI,
     register_market_subscription,
 )
+from quant_lab.market_data.models import MarketTrade as MarketTrade
 
 logger = logging.getLogger(__name__)
 DEFAULT_STALL_SECONDS = 30.0
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _EASTERN = ZoneInfo("America/New_York")
-
-
-@dataclass(frozen=True)
-class MarketTrade:
-    """One trade with UTC timestamps, USD per share and quantity in shares."""
-
-    symbol: str
-    trade_time: datetime
-    received_at: datetime
-    price_usd: Decimal
-    quantity_shares: Decimal
-    data_type: Literal["TICK"] = "TICK"
 
 
 class StreamStatus(Enum):
