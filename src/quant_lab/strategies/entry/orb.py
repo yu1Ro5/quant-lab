@@ -4,8 +4,10 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from ...models import Bar, EntrySignal, Session
-from ...validation import ConfigError, integer
+from quant_lab._validation import ConfigError, integer
+from quant_lab.market_data.models import Bar, Session
+
+from .models import EntrySignal
 
 
 @dataclass(frozen=True)

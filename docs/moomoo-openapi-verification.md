@@ -117,13 +117,13 @@ Cloudで安全な対話入力が提供されない場合はログインを中断
 6. 米国株の `time_key` は米国東部時間として解釈し、`America/New_York` を付与して
    UTCへ変換する。naive日時をそのままUTCとして読ませない。
 7. `datetime, open, high, low, close, volume` の6列へ変換し、既存の
-   `quant_lab.backtest.data.validate_data` で欠損、重複、有限値、正の価格、非負出来高、
+   `quant_lab.market_data.data.validate_data` で欠損、重複、有限値、正の価格、非負出来高、
    high/lowとopen/closeの大小関係を検証する。
 8. 日別に、通常日は09:30以上16:00未満、短縮日は公式日程の終了時刻未満の
    5分間隔と比較し、欠損・余分な時刻・日付ごとの件数を記録する。
    通常日は78本、5日すべて通常日なら390本が比較基準。欠損を補完して成功にしない。
 9. 全検証成功時だけ `data/stock/` 以下へParquet保存し、既存の
-   `quant_lab.backtest.data.load_parquet` で読み戻す。保存後の件数・最初と最後の時刻・
+   `quant_lab.market_data.data.load_parquet` で読み戻す。保存後の件数・最初と最後の時刻・
    採用した5日・タイムゾーン・調整方式・SDK/OpenDバージョンも記録する。
 
 API仕様の根拠:

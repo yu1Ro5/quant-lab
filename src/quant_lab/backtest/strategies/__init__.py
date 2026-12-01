@@ -1,6 +1,7 @@
 """組込戦略をカテゴリごとに公開する。YAMLからの動的importは禁止。"""
 
-from .entry import EntryStrategy, Orb
+from quant_lab.strategies.entry import EntryStrategy, Orb
+
 from .exit import ExitStrategy, FixedStop
 from .sizing import FixedShares, SizingStrategy
 

@@ -50,7 +50,7 @@ class SessionsTests(unittest.TestCase):
         self.assertTrue(result.warnings)
 
     def test_off_grid_duplicate_bad_ohlc_and_timezone_rejected(self):
-        from quant_lab.backtest.data import DataValidationError
+        from quant_lab.market_data.data import DataValidationError
 
         frame = candles()
         frame.loc[20, "datetime"] += pd.Timedelta(seconds=1)

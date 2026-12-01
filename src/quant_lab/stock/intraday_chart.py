@@ -7,15 +7,18 @@ import hashlib
 import html
 import importlib
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from quant_lab.stock.daily import NY, VALUES, DailyError
-from quant_lab.stock.intraday import DEFAULT, aggregate, assess, compare, json_bytes
-from quant_lab.stock.storage import publish
+from quant_lab.integrations.moomoo.intraday import assess
+from quant_lab.integrations.yfinance.daily import yahoo as yahoo
+from quant_lab.market_data.aggregation import aggregate, compare
+from quant_lab.market_data.storage import publish
+from quant_lab.market_data.us_equity import NY, VALUES, DailyError
+from quant_lab.stock.intraday import DEFAULT, json_bytes
 
 
 def load(base: Path) -> tuple[pd.DataFrame, dict[str, Any], dict[str, Any]]:
@@ -211,21 +214,6 @@ def chart(base: Path) -> dict[str, Any]:
     return dict(status="rendered", quality=quality["status"],
                 total_bars=len(data), initial_detail_bars=len(detail_window(
                     data, session_dates=[s["date"] for s in quality["sessions"]])), paths=paths)
-
-
-def yahoo(start: str, end: str) -> pd.DataFrame:
-    yf = importlib.import_module("yfinance")
-    raw = yf.download("AAPL", start=start,
-                      end=(pd.Timestamp(end).date() + timedelta(days=1)).isoformat(),
-                      interval="1d", auto_adjust=False, prepost=False, progress=False, threads=False)
-    if raw.empty:
-        raise DailyError("Yahoo Financeの応答が空です")
-    if isinstance(raw.columns, pd.MultiIndex):
-        raw = raw.xs("AAPL", axis=1, level=-1)
-    result = raw[["Open", "High", "Low", "Close", "Volume"]].copy()
-    result.columns = VALUES
-    result.insert(0, "date", pd.to_datetime(raw.index).strftime("%Y-%m-%d"))
-    return result.reset_index(drop=True)
 
 
 def external_compare(base: Path, reference: Path | None, use_yahoo: bool,

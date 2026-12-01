@@ -2,7 +2,9 @@
 
 from typing import Protocol
 
-from ...models import Bar, EntrySignal, Session
+from quant_lab.market_data.models import Bar, Session
+
+from .models import EntrySignal
 
 
 class EntryStrategy(Protocol):

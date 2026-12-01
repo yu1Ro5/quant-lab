@@ -10,12 +10,13 @@ from uuid import uuid4
 
 import yaml
 
+from quant_lab._validation import ConfigError, mapping, number, text
+
 from .broker_fees import fee_model_metadata
 from .comparison_inputs import snapshot_inputs, verify_inputs
 from .config import UniqueKeyLoader, load_config, parse_config
 from .cost_report import write_cost_reports
 from .runner import run_experiment
-from .validation import ConfigError, mapping, number, text
 
 
 def break_even(rows: list[dict[str, Any]]) -> dict[str, Any]:

@@ -5,10 +5,10 @@ from dataclasses import replace
 
 import pandas as pd
 
+from quant_lab._validation import ConfigError
 from quant_lab.backtest.models import Bar, EntrySignal, Position
 from quant_lab.backtest.registry import EXIT
 from quant_lab.backtest.strategies.exit import FixedStop
-from quant_lab.backtest.validation import ConfigError
 
 
 class ExitTests(unittest.TestCase):

@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
+from quant_lab._validation import integer
+
 from ...models import EntrySignal
-from ...validation import integer
 
 
 @dataclass(frozen=True)

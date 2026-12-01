@@ -10,7 +10,8 @@ from typing import Any
 
 import pandas as pd
 
-from quant_lab.stock.daily import NY, DailyError, normalize
+from quant_lab.integrations.moomoo.daily import normalize
+from quant_lab.market_data.us_equity import NY, DailyError
 
 
 def load_daily(path: Path) -> pd.DataFrame:

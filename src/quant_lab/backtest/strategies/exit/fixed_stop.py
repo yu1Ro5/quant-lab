@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
+from quant_lab._validation import ConfigError, number
+
 from ...models import Bar, ExitDecision, Position
-from ...validation import ConfigError, number
 
 
 @dataclass(frozen=True)

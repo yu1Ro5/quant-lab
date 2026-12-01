@@ -5,10 +5,11 @@ from decimal import Decimal
 
 import pandas as pd
 
+from quant_lab._validation import integer, number
+
 from .broker_fees import Fees, webull_fees
 from .config import ExecutionConfig
 from .models import CompletedTrade, EntrySignal, Position
-from .validation import integer, number
 
 
 @dataclass

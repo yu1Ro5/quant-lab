@@ -49,7 +49,7 @@ class RunnerTests(unittest.TestCase):
             )
 
     def test_input_metadata_mismatch_rejected_and_quality_warning_reported(self):
-        from quant_lab.backtest.data import DataValidationError
+        from quant_lab.market_data.data import DataValidationError
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

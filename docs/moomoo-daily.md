@@ -93,7 +93,7 @@ PNG生成に失敗してもHTMLが保存済みならそのパスをエラーに�
 
 CSVの`date`は米国東部の取引日。Parquetの`datetime`はその日の東部時間0時を
 UTCへ変換したもの（取引日識別用であり、バー確定時刻ではない）。
-既存の `quant_lab.backtest.data.load_parquet` で読み込める。
+既存の `quant_lab.market_data.data.load_parquet` で読み込める。
 Yahoo Finance等との比較にはCSVの`date`を使い、未調整価格と調整後価格を混同しない。
 
 `request_trading_days` で祝日・土日・短縮取引日を考慮する。通常日は東部時間16時、
