@@ -11,7 +11,7 @@ import subprocess
 import time
 from collections import Counter
 from contextlib import closing
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as wall_time
 from importlib.metadata import version
 from pathlib import Path
@@ -63,7 +63,9 @@ def stop(*_):
 
 def read_credentials():
     values = []
-    for label, service in zip(("app_key", "app_secret"), KEYCHAIN_SERVICES, strict=True):
+    for label, service in zip(
+        ("app_key", "app_secret"), KEYCHAIN_SERVICES, strict=True
+    ):
         try:
             result = subprocess.run(
                 ["/usr/bin/security", "find-generic-password", "-s", service, "-w"],
@@ -140,7 +142,12 @@ def verify(directory):
     return int(not (trades_ok and bars_ok and summary["observation_ok"]))
 
 
-def observe(day, end, client, store, directory):
+def next_complete_bar_end(now):
+    boundary = now.replace(minute=now.minute // 5 * 5, second=0, microsecond=0)
+    return boundary + timedelta(minutes=10, seconds=5)
+
+
+def observe(day, end, client, store, directory, *, immediate=False):
     raw_ticks = m2_ticks = 0
     dispositions = Counter()
     confirmed = []
@@ -169,6 +176,8 @@ def observe(day, end, client, store, directory):
         registration_before_open = covered_from.astimezone(ET).time() <= wall_time(
             9, 30
         )
+        if immediate and next_complete_bar_end(covered_from) >= end:
+            raise RuntimeError("subscription_too_late_for_complete_bar")
         bars = FiveMinuteBars(SYMBOL, day, covered_from)
         print(f"registered_before_open={registration_before_open}")
 
@@ -213,7 +222,12 @@ def observe(day, end, client, store, directory):
     except Deadline:
         pass
     except Exception as exc:
-        problem = f"sdk_error {safe_error(exc)}"
+        problem = (
+            str(exc)
+            if type(exc) is RuntimeError
+            and exc.args == ("subscription_too_late_for_complete_bar",)
+            else f"sdk_error {safe_error(exc)}"
+        )
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, previous_alarm)
@@ -238,7 +252,7 @@ def observe(day, end, client, store, directory):
         failures.append(problem)
     if remote_rc is not None:
         failures.append(f"remote_disconnect rc={remote_rc}")
-    if not registration_before_open:
+    if not immediate and not registration_before_open:
         failures.append("coverage_did_not_start_by_open")
     if not raw_ticks:
         failures.append("no_sdk_tick_callbacks")
@@ -272,6 +286,7 @@ def main():
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--check-keychain", action="store_true")
     mode.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    mode.add_argument("--now", action="store_true")
     mode.add_argument("--verify", action="store_true")
     parser.add_argument("--directory", type=Path, required=True)
     options = parser.parse_args()
@@ -293,7 +308,7 @@ def main():
 
     if any(options.directory.iterdir()):
         raise SystemExit("FAIL directory_not_empty")
-    day = options.date
+    day = datetime.now(ET).date() if options.now else options.date
     schedule = regular_session_schedule(day.isoformat(), day.isoformat())
     if schedule.empty or schedule.iloc[0]["open"].tz_convert(ET).time() != wall_time(
         9, 30
@@ -301,7 +316,14 @@ def main():
         raise SystemExit("FAIL no 09:30 ET regular session on the specified date")
     start = datetime.combine(day, wall_time(9, 29, 35), ET)
     end = datetime.combine(day, wall_time(9, 40, 15), ET)
-    if datetime.now(ET) >= start:
+    if options.now:
+        now = datetime.now(ET)
+        close = schedule.iloc[0]["close"].tz_convert(ET)
+        if not schedule.iloc[0]["open"] <= now < close:
+            raise SystemExit("FAIL outside_regular_session")
+        if next_complete_bar_end(now) > close + timedelta(seconds=5):
+            raise SystemExit("FAIL too_late_for_complete_bar")
+    elif datetime.now(ET) >= start:
         raise SystemExit("FAIL scheduled_start_in_past")
     try:
         credentials = read_credentials()
@@ -325,6 +347,27 @@ def main():
             except Exception as exc:
                 print(f"FAIL authentication {safe_error(exc)}")
                 return 1
+            if options.now:
+                now = datetime.now(ET)
+                if now >= close or next_complete_bar_end(now) > close + timedelta(
+                    seconds=5
+                ):
+                    raise SystemExit(
+                        "FAIL authentication_completed_too_late_for_complete_bar"
+                    )
+                end = min(
+                    next_complete_bar_end(now) + timedelta(minutes=5, seconds=10),
+                    close + timedelta(seconds=15),
+                )
+                print(
+                    f"AUTH_OK 観測開始 observation_end_local={end.astimezone().isoformat()}"
+                )
+                with closing(
+                    MarketDataStore(options.directory / "market.sqlite")
+                ) as store:
+                    return observe(
+                        day, end, client, store, options.directory, immediate=True
+                    )
             if datetime.now(ET) >= start:
                 raise SystemExit("FAIL authentication_completed_after_scheduled_start")
             print("AUTH_OK 初期認証完了。同じクライアントで待機します")
