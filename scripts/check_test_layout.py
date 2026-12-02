@@ -3,16 +3,11 @@ from collections import defaultdict
 from pathlib import Path
 
 LAYOUT_EXCEPTIONS = {
-    "tests/backtest/test_data.py": "共通の market_data/data.py に移設された Parquet 読み込み・OHLCV 検証の既存テスト。",
-    "tests/backtest/test_entry.py": "backtest のセッション準備と strategies/entry/orb.py の寄り付き判定を組み合わせて検証。",
     "tests/backtest/test_exit.py": "固定・追尾・時間の各決済戦略とエンジン連携をまとめて検証。",
-    "tests/backtest/test_experiment_config.py": "backtest/config.py の実験 YAML 検証を別名で置いた既存テスト。",
     "tests/backtest/test_experiment_e2e.py": "YAML を使った CLI 起動から取引・成果物の出力と再現性までを検証。",
-    "tests/backtest/test_experiment_metrics.py": "backtest/metrics.py の実験集計を別名で置いた既存テスト。",
     "tests/backtest/test_orb_timing.py": "ORB とエンジンを通じて確定足の判定時刻・次足での約定を検証。",
     "tests/backtest/test_quality_gate.py": "品質レビュー・診断モード・実験実行・CLI の連携を検証。",
     "tests/backtest/test_sample_data.py": "scripts/generate_backtest_parquet.py がサンプル Parquet を再現することを検証。",
-    "tests/backtest/test_sizing.py": "backtest/strategies/sizing/fixed_shares.py の固定株数を別名で検証。",
     "tests/live/test_signal_probe.py": "scripts/verify_signal_service.py と受信・足生成・戦略判定を人工約定で検証。",
     "tests/market_data/test_verify_market_data_store.py": "scripts/verify_market_data_store.py の実行結果と確定足の照合条件を検証。",
 }
