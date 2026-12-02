@@ -23,6 +23,7 @@ uv sync --locked
 uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance"
 uv run --locked ruff check .
 uv run --locked mypy .
+uv run --locked python scripts/check_test_layout.py
 uv run --locked python -m unittest discover -v
 ```
 
@@ -75,6 +76,10 @@ uv run --locked python -m unittest -v tests.live.test_signal_probe
 全資料の確認日: 2026-11-23。確認日を公開日・更新日とは扱わない。これらは一般的な運用指針であり、検証コマンドや実機確認条件はこのリポジトリのCI・接続契約に合わせた方針である。
 
 ## テストの構成
+
+単一モジュールのテストは、`src/quant_lab/` からの相対階層を `tests/` に再現し、`test_<module>.py` と命名します。たとえば、`src/quant_lab/live/orders/risk_check.py` のテストは `tests/live/orders/test_risk_check.py` に置きます。`unittest discover` が見つけられるよう、テストを含む各階層に `__init__.py` を置きます。
+
+E2E やリポジトリ内のスクリプトのテストは、検証対象を理由として [配置チェック](../scripts/check_test_layout.py) の `LAYOUT_EXCEPTIONS` にファイル単位で記載します。既存の配置・命名の例外も同じ一覧で管理します。CI と同じチェックは `uv run --locked python scripts/check_test_layout.py` で実行できます。
 
 外部API不要のE2E検証は`uv run python -m unittest tests.backtest.test_experiment_e2e -v`。
 固定の人工OHLCVを一時Parquetへ保存し、YAMLから実際のCLIプロセスを起動して、

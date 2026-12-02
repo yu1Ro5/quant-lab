@@ -46,6 +46,9 @@ jobs:
       - name: Run mypy
         run: uv run --locked mypy .
 
+      - name: Check test layout
+        run: uv run --locked python scripts/check_test_layout.py
+
       - name: Run unittest without skips
         run: |
           uv run --locked python - <<'PY'
