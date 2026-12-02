@@ -133,8 +133,9 @@ SDKの `on_disconnect` が発火すると、そのインスタンスは
 配信の完全性は後続の品質判定で確認する。時計はテストで差し替えられる。SDK内でデコードに失敗した場合は、
 そのSDKの受信ループのエラー処理に従う。
 
-リポジトリの `uv.lock` にWebull SDKは含まれていないため、#45・#91で使用した
-[公式SDK 3.1.2](https://pypi.org/project/webull-openapi-python-sdk/3.1.2/) の
+[公式SDK 3.1.2](https://pypi.org/project/webull-openapi-python-sdk/3.1.2/) は
+通常依存として `uv.lock` で管理する。SDKの対応範囲に合わせて、プロジェクトは
+Python 3.12以上3.15未満をサポートする。#45・#91で使用した同版の
 ソースでコールバックとデコード後の型を確認した。日本向け本番の通常取引中に
 AAPLの `Tick.time` が米東部の `HH:MM:SS` 形式で届くことを確認した。
 `basic.timestamp` はSDKと同様にUnixミリ秒で読み、米東部の日付を得るために使う。
