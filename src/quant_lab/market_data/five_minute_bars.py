@@ -14,6 +14,7 @@ import pandas as pd
 from .models import Bar
 from .sessions import regular_session_schedule
 
+DEFAULT_GRACE = timedelta(seconds=5)
 _INTERVAL = pd.Timedelta(minutes=5)
 
 
@@ -117,7 +118,7 @@ class FiveMinuteBars:
         covered_from: datetime,
         *,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-        grace: timedelta = timedelta(seconds=5),
+        grace: timedelta = DEFAULT_GRACE,
         stall_after: timedelta = timedelta(seconds=30),
         history: HistoryProvider | None = None,
     ) -> None:
