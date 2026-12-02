@@ -213,8 +213,8 @@ uvキャッシュ権限エラー時だけAGENTS.mdに従い`UV_CACHE_DIR=/tmp/qu
 | --- | --- |
 | 追加・品質検証 | `src/quant_lab/backtest/quality.py`, `src/quant_lab/backtest/quality_daily.py` |
 | 変更・連携 | `src/quant_lab/backtest/config.py`, `src/quant_lab/backtest/runner.py`, `src/quant_lab/backtest/cli.py`, `src/quant_lab/backtest/report.py` |
-| 追加・テスト | `tests/backtest/test_quality.py`, `tests/backtest/test_quality_gate.py`, `tests/backtest/test_orb_timing.py` |
-| 変更・回帰テスト | `tests/backtest/test_runner.py`, `tests/backtest/test_experiment_e2e.py`（明示診断へ変更） |
+| 追加・テスト | `tests/backtest/test_quality.py`, `tests/integration/backtest/test_quality_gate.py`, `tests/integration/backtest/test_orb_timing.py` |
+| 変更・回帰テスト | `tests/backtest/test_runner.py`, `tests/integration/backtest/test_experiment_e2e.py`（明示診断へ変更） |
 | 変更・設定/文書 | `configs/experiments/aapl_orb_30m.yaml`, `README.md`, `docs/moomoo-intraday.md` |
 | 追加・文書 | `docs/backtest-data-quality.md` |
 

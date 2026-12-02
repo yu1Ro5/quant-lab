@@ -4,8 +4,7 @@ import unittest
 
 from quant_lab.backtest.config import parse_config
 from quant_lab.backtest.sessions import prepare_sessions
-
-from .fixtures import candles, configuration
+from tests.backtest.fixtures import candles, configuration
 
 
 class EntryTests(unittest.TestCase):

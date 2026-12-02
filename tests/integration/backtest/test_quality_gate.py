@@ -8,8 +8,7 @@ from pathlib import Path
 from quant_lab.backtest.config import parse_config
 from quant_lab.backtest.runner import run_experiment
 from quant_lab.market_data.data import DataValidationError
-
-from .fixtures import candles, configuration
+from tests.backtest.fixtures import candles, configuration
 
 
 class GateTests(unittest.TestCase):
@@ -60,7 +59,7 @@ class GateTests(unittest.TestCase):
     def test_formal_runs_only_with_bound_review_and_reference_then_rechecks(self):
         import hashlib
 
-        from .test_quality import QualityTests
+        from tests.backtest.test_quality import QualityTests
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

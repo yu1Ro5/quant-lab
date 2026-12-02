@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .fixtures import candles, configuration
+from tests.backtest.fixtures import candles, configuration
 
 
 class ExperimentE2ETests(unittest.TestCase):
