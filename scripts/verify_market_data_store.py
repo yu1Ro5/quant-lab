@@ -139,7 +139,7 @@ def verify(directory):
         "bar_storage="
         + ("PASS" if saved and bars_ok else "UNCONFIRMED" if bars_ok else "FAIL")
     )
-    return int(not (trades_ok and bars_ok and summary["observation_ok"]))
+    return int(not (trades_ok and saved and bars_ok and summary["observation_ok"]))
 
 
 def next_complete_bar_end(now):
