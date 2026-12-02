@@ -3,10 +3,6 @@ from collections import defaultdict
 from pathlib import Path
 
 LAYOUT_EXCEPTIONS = {
-    "tests/backtest/test_exit.py": "固定・追尾・時間の各決済戦略とエンジン連携をまとめて検証。",
-    "tests/backtest/test_experiment_e2e.py": "YAML を使った CLI 起動から取引・成果物の出力と再現性までを検証。",
-    "tests/backtest/test_orb_timing.py": "ORB とエンジンを通じて確定足の判定時刻・次足での約定を検証。",
-    "tests/backtest/test_quality_gate.py": "品質レビュー・診断モード・実験実行・CLI の連携を検証。",
     "tests/backtest/test_sample_data.py": "scripts/generate_backtest_parquet.py がサンプル Parquet を再現することを検証。",
     "tests/live/test_signal_probe.py": "scripts/verify_signal_service.py と受信・足生成・戦略判定を人工約定で検証。",
     "tests/market_data/test_verify_market_data_store.py": "scripts/verify_market_data_store.py の実行結果と確定足の照合条件を検証。",
@@ -15,6 +11,7 @@ LAYOUT_EXCEPTIONS = {
 
 def check_test_layout(root: Path) -> list[str]:
     source_root = root / "src/quant_lab"
+    integration_root = Path("tests/integration")
     expected_by_name: dict[str, set[str]] = defaultdict(set)
     for source in source_root.rglob("*.py"):
         relative = source.relative_to(source_root)
@@ -30,6 +27,8 @@ def check_test_layout(root: Path) -> list[str]:
         relative_test = test.relative_to(root)
         test_path = relative_test.as_posix()
         test_packages.update(relative_test.parents[:-1])
+        if relative_test.is_relative_to(integration_root):
+            continue
 
         expected = expected_by_name.get(test.name, set())
         if test_path in expected:

@@ -79,9 +79,9 @@ uv run --locked python -m unittest -v tests.live.test_signal_probe
 
 単一モジュールのテストは、`src/quant_lab/` からの相対階層を `tests/` に再現し、`test_<module>.py` と命名します。たとえば、`src/quant_lab/live/orders/risk_check.py` のテストは `tests/live/orders/test_risk_check.py` に置きます。`unittest discover` が見つけられるよう、テストを含む各階層に `__init__.py` を置きます。
 
-複数モジュールの連携を検証するテストやリポジトリ内のスクリプトのテストは、単一モジュールに対応しない理由を [配置チェック](../scripts/check_test_layout.py) の `LAYOUT_EXCEPTIONS` にファイル単位で記載します。
+複数モジュールの連携を検証する結合・E2E テストは `tests/integration/` に置きます。この階層には `src/quant_lab/` とのパス照合を適用せず、`__init__.py` の検査と CI の全テスト実行には含めます。リポジトリ内のスクリプトを検証する既存テストは、理由を [配置チェック](../scripts/check_test_layout.py) の `LAYOUT_EXCEPTIONS` に記載しています。
 
-外部API不要のE2E検証は`uv run python -m unittest tests.backtest.test_experiment_e2e -v`。
+外部API不要のE2E検証は`uv run python -m unittest tests.integration.backtest.test_experiment_e2e -v`。
 固定の人工OHLCVを一時Parquetへ保存し、YAMLから実際のCLIプロセスを起動して、
 取引・期待損益・5種類の成果物・再実行時の再現性を確認します。部品のモックは使用しません。
 ゼロ取引のCLI検証も維持しています。
@@ -91,12 +91,15 @@ uv run --locked python -m unittest -v tests.live.test_signal_probe
 - `backtest/fixtures.py`：共通の人工OHLCV・設定・実コンポーネント実行ヘルパー
 - `backtest/test_config.py`：YAML設定検証
 - `backtest/test_intraday_engine.py`：時系列・建玉管理・部品連携
-- `strategies/entry/test_orb.py` / `backtest/test_exit.py` / `backtest/strategies/sizing/test_fixed_shares.py`：各戦略
+- `strategies/entry/test_orb.py` / `backtest/strategies/sizing/test_fixed_shares.py`：エントリー判定と数量決定
 - `backtest/test_execution.py`：仮想約定・コスト・現金
 - `backtest/test_sessions.py`：立会・DST・時刻ラベル・欠損データ
 - `backtest/test_registry.py`：戦略登録と差し替え
 - `backtest/test_metrics.py`：取引と実験の成績集計
 - `backtest/test_runner.py`：結果保存・入力識別・品質警告
-- `backtest/test_experiment_e2e.py`：CLIから成果物までの一気通貫検証
+- `integration/backtest/test_exit.py`：各決済戦略とエンジンの連携
+- `integration/backtest/test_experiment_e2e.py`：CLIから成果物までの一気通貫検証
+- `integration/backtest/test_orb_timing.py`：確定足のシグナルと次足の約定
+- `integration/backtest/test_quality_gate.py`：品質判定、実験実行、CLIの連携
 
 既存MVPのテストも維持しています。全テストは`uv run python -m unittest discover -v`で実行します。
