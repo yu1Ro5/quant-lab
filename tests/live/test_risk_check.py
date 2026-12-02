@@ -19,8 +19,7 @@ ACCOUNT = AccountRiskSnapshot(
     reconciliation=ReconciliationStatus.MATCHED,
     symbol="AAPL",
     cash_trade_eligible=True,
-    buying_power=Decimal("500"),
-    unreflected_reservations=Decimal("100"),
+    buying_power=Decimal("400"),
     total_position_value=Decimal("600"),
     symbol_position_value=Decimal("200"),
     daily_loss=Decimal("49.99"),
@@ -54,21 +53,26 @@ class OrderRiskTests(TestCase):
             RiskCheckReason.ALLOWED, market_price_ceiling=Decimal("999")
         )
 
-    def test_only_unreflected_reservations_reduce_buying_power(self) -> None:
-        for buying_power, reservations, reason in (
-            ("500", "191.76", RiskCheckReason.INSUFFICIENT_BUYING_POWER),
-            ("500", "191.75", RiskCheckReason.ALLOWED),
-            ("308.25", "0", RiskCheckReason.ALLOWED),
+    def test_uses_confirmed_buying_power_for_900_dollar_order(self) -> None:
+        candidate = replace(CANDIDATE, limit_price=Decimal("300"))
+        limits = replace(
+            LIMITS,
+            max_order_value=Decimal("900"),
+            max_total_position_value=Decimal("1500"),
+            max_symbol_position_value=Decimal("1100"),
+        )
+        for buying_power, reason, field in (
+            (Decimal("1000"), RiskCheckReason.ALLOWED, None),
+            (Decimal("800"), RiskCheckReason.INSUFFICIENT_BUYING_POWER, None),
+            (Decimal("900"), RiskCheckReason.ALLOWED, None),
+            (None, RiskCheckReason.MISSING_INPUT, "buying_power"),
         ):
-            with self.subTest(buying_power=buying_power, reservations=reservations):
-                self.assert_decision(
-                    reason,
-                    account=replace(
-                        ACCOUNT,
-                        buying_power=Decimal(buying_power),
-                        unreflected_reservations=Decimal(reservations),
-                    ),
-                )
+            with self.subTest(buying_power=buying_power):
+                account = replace(ACCOUNT, buying_power=buying_power)
+                result = check_order_risk(candidate, account, limits)
+                self.assertIs(result.allowed, reason is RiskCheckReason.ALLOWED)
+                self.assertIs(result.reason, reason)
+                self.assertEqual(result.field, field)
 
     def test_rejects_order_value_above_cap(self) -> None:
         self.assert_decision(

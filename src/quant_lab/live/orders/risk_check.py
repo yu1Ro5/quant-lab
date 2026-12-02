@@ -17,10 +17,11 @@ class ReconciliationStatus(StrEnum):
 class AccountRiskSnapshot:
     """Caller-supplied data for the same account and candidate, in USD.
 
-    Pass the confirmed buying power as reported and include only reservations
-    that have yet to reduce it in unreflected_reservations. Pass known zeroes
-    explicitly for amounts such as no reservations, no position, or no loss.
-    None represents unavailable data.
+    Buying power is the amount available for a new order after accounting for
+    existing order reservations. The caller deducts only reservations that
+    the account balance has yet to reflect. Pass None if the available amount
+    cannot be confirmed, including when reservation coverage is unknown.
+    Pass known zeroes explicitly for amounts such as no position or no loss.
 
     Position values use the same valuation basis across the whole account and
     the candidate's symbol. Daily loss is a non-negative loss amount for the
@@ -32,7 +33,6 @@ class AccountRiskSnapshot:
     symbol: str | None
     cash_trade_eligible: bool | None
     buying_power: Decimal | None
-    unreflected_reservations: Decimal | None
     total_position_value: Decimal | None
     symbol_position_value: Decimal | None
     daily_loss: Decimal | None
@@ -131,7 +131,6 @@ def check_order_risk(
         return RiskCheckResult(RiskCheckReason.MISSING_INPUT, "limits")
     amounts = {
         "buying_power": account.buying_power,
-        "unreflected_reservations": account.unreflected_reservations,
         "total_position_value": account.total_position_value,
         "symbol_position_value": account.symbol_position_value,
         "daily_loss": account.daily_loss,
@@ -158,10 +157,7 @@ def check_order_risk(
             # A rounded amount can cross a buying-power or exposure boundary.
             context.traps[Inexact] = True
             order_value = price * candidate.quantity
-            available = (
-                confirmed["buying_power"] - confirmed["unreflected_reservations"]
-            )
-            if order_value > available:
+            if order_value > confirmed["buying_power"]:
                 return RiskCheckResult(RiskCheckReason.INSUFFICIENT_BUYING_POWER)
             if order_value > confirmed["max_order_value"]:
                 return RiskCheckResult(RiskCheckReason.ORDER_LIMIT_EXCEEDED)
