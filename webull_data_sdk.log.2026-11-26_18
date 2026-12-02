@@ -1,0 +1,11 @@
+8763790080 2026-11-26 18:01:42,326 webull.core.http.initializer.client_initializer INFO _check_token_enable result is True
+8763790080 2026-11-26 18:01:42,329 webull.core.http.initializer.token.token_storage INFO storage_token uses the custom configuration, token_dir:/var/folders/jd/yh3870tj7mq4rbkdbrc1qgr80000gn/T/webull-45.awTa1R/token-prod.
+8763790080 2026-11-26 18:01:42,329 webull.core.http.initializer.token.token_storage INFO storage_token initialized path:/var/folders/jd/yh3870tj7mq4rbkdbrc1qgr80000gn/T/webull-45.awTa1R/token-prod/token.txt.
+8763790080 2026-11-26 18:01:42,329 webull.core.http.initializer.token.token_storage WARNING storage_token Note: The token file already exists, the latest token configuration will be overwritten and written to the token file after successful 2FA verification. path:/var/folders/jd/yh3870tj7mq4rbkdbrc1qgr80000gn/T/webull-45.awTa1R/token-prod/token.txt.
+8763790080 2026-11-26 18:01:42,329 webull.core.http.initializer.token.token_manager INFO load_token_from_local reading token from file...
+8763790080 2026-11-26 18:01:42,330 webull.core.http.initializer.token.token_manager INFO load_token_from_local read local token result. token:0b******23 expires:1796979101460 status:NORMAL
+8763790080 2026-11-26 18:01:42,416 webull.core.http.initializer.token.token_manager INFO fetch_token_from_server create_token result. token:0b******23 expires:1796979101460 status:NORMAL
+8763790080 2026-11-26 18:01:42,419 webull.core.http.initializer.token.token_manager INFO fetch_token_from_server create_token status is verified, no further check required, returning directly. token:0b******23 expires:1796979101460 status:NORMAL
+8763790080 2026-11-26 18:01:42,419 webull.core.http.initializer.token.token_manager INFO save_token_to_local writing token to local file. token:0b******23 expires:1796979101460 status:NORMAL
+8763790080 2026-11-26 18:01:42,420 webull.core.http.initializer.token.token_manager INFO save_token_to_local writing token to file completed.
+8763790080 2026-11-26 18:01:42,420 webull.core.http.initializer.token.token_manager INFO init_token finished. token:0b******23 expires:1796979101460 status:NORMAL

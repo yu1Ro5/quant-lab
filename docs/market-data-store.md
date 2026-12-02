@@ -34,3 +34,29 @@ DB は表示したフォルダーの market.sqlite。外部に共有するのは
 ```zsh
 [[ -d "$M4_DIR" && "${M4_DIR:t}" == quant-m4.* ]] && rm -ri -- "$M4_DIR"
 ```
+
+## 通常立会を通した記録
+
+定常運用の入口は `python -m quant_lab.live record`。準備済みのMacで、
+WebullのAAPL TICK購読とキーチェーン項目を使う。記録日には米国の取引日を指定する。
+開始の25秒前に接続を開始し、引け後15秒まで記録する。短縮立会にも対応する。
+予約処理を寄り前に起動し、Webullアプリの承認が出た場合は直ちに操作して
+`AUTH_OK` を確認する。
+
+```zsh
+uv sync --locked --python 3.12
+umask 077
+mkdir -p "$HOME/quant-lab-recordings"
+recording="$HOME/quant-lab-recordings/AAPL-2026-12-02"
+caffeinate -is uv run --locked --python 3.12 python -u -m quant_lab.live record \
+  --date 2026-12-02 --directory "$recording" 2>&1 | tee "$recording.log"
+uv run --locked --python 3.12 python -m quant_lab.live verify-recording --directory "$recording"
+```
+
+保存先の親ディレクトリは事前に用意する。記録ごとに新しいディレクトリを指定する。
+Macは電源につなぎ、ふたとターミナルを開けておく。上の例は
+12月2日23:29:35から翌06:00:15まで（JST）。`market.sqlite` と `counts.json`、
+および区間ごとの品質理由を含むコンソール出力をローカルに残す。
+受信経路は相場専用で、切断した実行は失敗扱いになる。引けまで受信できても、
+利用可能な確定足がなければ照合結果の足保存は `UNCONFIRMED` になる。
+このCLIでは履歴補完を使わない。

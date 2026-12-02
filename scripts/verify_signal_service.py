@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from tempfile import TemporaryDirectory
 from typing import Protocol
-from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -279,16 +278,14 @@ def main() -> int:
         if args.preflight:
             return 0
 
-    # Reuse the M4 probe's SDK and Keychain handling only in its CLI modes.
+    # Load the SDK and Keychain integration only in CLI modes.
     logging.disable(logging.CRITICAL)
     try:
-        from scripts.verify_market_data_store import (
-            MarketDataStreaming,
-            NoRetry,
-            PreauthenticatedClient,
-            read_credentials,
+        from quant_lab.integrations.webull.recording_client import (
+            create_client,
             safe_error,
         )
+        from quant_lab.live.operations.market_recording import MarketDataStreaming
 
         if version("webull-openapi-python-sdk") != "3.1.2":
             print("FAIL expected Webull SDK 3.1.2")
@@ -303,18 +300,7 @@ def main() -> int:
     assert session is not None
     with TemporaryDirectory(prefix="quant-lab-m5-token-") as token_dir:
         try:
-            client = PreauthenticatedClient(
-                *read_credentials(),
-                "jp",
-                uuid4().hex,
-                http_host="api.webull.co.jp",
-                mqtt_host="data-api.webull.co.jp",
-                mqtt_port=8883,
-                tls_enable=True,
-                transport="websockets",
-                retry_policy=NoRetry(),
-            )
-            client.set_token_dir(token_dir)
+            client = create_client(token_dir)
             print(
                 "AUTH_START Webullアプリに承認が表示されたら、手元で承認してください。",
                 flush=True,
