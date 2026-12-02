@@ -9,6 +9,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "protobuf"
+        update-types:
+          - "version-update:semver-major"
     groups:
       python-dependencies:
         patterns:
