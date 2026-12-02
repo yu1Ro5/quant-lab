@@ -18,10 +18,10 @@ umask 077
 M4_DIR=$(mktemp -d "${TMPDIR:-/tmp}/quant-m4.XXXXXX")
 print -r -- "$M4_DIR"
 m4_probe() {
-  uv run --locked --python 3.12 --with webull-openapi-python-sdk==3.1.2 python -u scripts/verify_market_data_store.py --directory "$M4_DIR" "$@"
+  uv run --locked --python 3.12 python -u scripts/verify_market_data_store.py --directory "$M4_DIR" "$@"
 }
 uv sync --locked --python 3.12 && m4_probe --check &&
-  caffeinate -is uv run --locked --python 3.12 --with webull-openapi-python-sdk==3.1.2 python -u scripts/verify_market_data_store.py --date "$M4_DAY" --directory "$M4_DIR"
+  caffeinate -is uv run --locked --python 3.12 python -u scripts/verify_market_data_store.py --date "$M4_DAY" --directory "$M4_DIR"
 if [[ -f "$M4_DIR/counts.json" ]]; then m4_probe --verify; fi
 ```
 
