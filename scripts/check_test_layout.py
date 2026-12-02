@@ -2,24 +2,27 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-LAYOUT_EXCEPTIONS = {
-    "tests/backtest/test_sample_data.py": "scripts/generate_backtest_parquet.py がサンプル Parquet を再現することを検証。",
-    "tests/live/test_signal_probe.py": "scripts/verify_signal_service.py と受信・足生成・戦略判定を人工約定で検証。",
-    "tests/market_data/test_verify_market_data_store.py": "scripts/verify_market_data_store.py の実行結果と確定足の照合条件を検証。",
-}
 
-
-def check_test_layout(root: Path) -> list[str]:
-    source_root = root / "src/quant_lab"
-    integration_root = Path("tests/integration")
+def expected_test_paths(source_root: Path, test_root: Path) -> dict[str, set[str]]:
     expected_by_name: dict[str, set[str]] = defaultdict(set)
     for source in source_root.rglob("*.py"):
         relative = source.relative_to(source_root)
         test_name = f"test_{relative.name}"
-        expected_by_name[test_name].add((Path("tests") / relative.with_name(test_name)).as_posix())
+        expected_by_name[test_name].add((test_root / relative.with_name(test_name)).as_posix())
+    return expected_by_name
+
+
+def check_test_layout(root: Path) -> list[str]:
+    integration_root = Path("tests/integration")
+    script_test_root = Path("tests/scripts")
+    package_source = Path("src/quant_lab")
+    script_source = Path("scripts")
+    expected_by_source = {
+        package_source: expected_test_paths(root / package_source, Path("tests")),
+        script_source: expected_test_paths(root / script_source, script_test_root),
+    }
 
     errors = []
-    used_exceptions = set()
     test_packages: set[Path] = set()
     for test in sorted((root / "tests").rglob("test*.py")):
         if not test.is_file():
@@ -30,26 +33,22 @@ def check_test_layout(root: Path) -> list[str]:
         if relative_test.is_relative_to(integration_root):
             continue
 
-        expected = expected_by_name.get(test.name, set())
+        source = script_source if relative_test.is_relative_to(script_test_root) else package_source
+        expected = expected_by_source[source].get(test.name, set())
         if test_path in expected:
             continue
-        if test_path in LAYOUT_EXCEPTIONS:
-            used_exceptions.add(test_path)
-        elif expected:
+        if expected:
             errors.append(f"{test_path}: expected {' or '.join(sorted(expected))}")
         else:
             errors.append(
-                f"{test_path}: no matching module under src/quant_lab. "
-                "Use the corresponding module name and path, or document the reason "
-                "in LAYOUT_EXCEPTIONS in scripts/check_test_layout.py."
+                f"{test_path}: no matching module under {source.as_posix()}. "
+                "Use the corresponding module name and path."
             )
 
     for package in sorted(test_packages):
         init = package / "__init__.py"
         if not (root / init).is_file():
             errors.append(f"{init.as_posix()}: required for unittest discovery")
-    for unused in sorted(LAYOUT_EXCEPTIONS.keys() - used_exceptions):
-        errors.append(f"{unused}: remove unused entry from LAYOUT_EXCEPTIONS")
     return errors
 
 

@@ -38,7 +38,7 @@ CIは全単体テストを実行し、skipが1件でもあれば失敗する。�
 依存関係を同期したら、リポジトリのルートで次を実行する。MacとCIで同じコマンドを使える。
 
 ```bash
-uv run --locked python -m unittest -v tests.live.test_signal_probe
+uv run --locked python -m unittest -v tests.integration.live.test_signal_replay
 ```
 
 `test_offline_replay_*` は、固定UTC受信時刻で人工AAPL TICKを模擬SDKクライアントからM2へ渡す。M3は各区間の終了から4秒後には足を返さず、5秒後に一度だけ結果を返す。区間終了の3秒後に届く約定も、ETの約定時刻に従って終了した区間の終値に含める。M5には人工の `FLAT` と利用可能な過去足を渡し、先頭5分の高値102、安値99をORBの寄り付きレンジに使う。認証情報や実API接続は不要。
@@ -79,7 +79,9 @@ uv run --locked python -m unittest -v tests.live.test_signal_probe
 
 単一モジュールのテストは、`src/quant_lab/` からの相対階層を `tests/` に再現し、`test_<module>.py` と命名します。たとえば、`src/quant_lab/live/orders/risk_check.py` のテストは `tests/live/orders/test_risk_check.py` に置きます。`unittest discover` が見つけられるよう、テストを含む各階層に `__init__.py` を置きます。
 
-複数モジュールの連携を検証する結合・E2E テストは `tests/integration/` に置きます。この階層には `src/quant_lab/` とのパス照合を適用せず、`__init__.py` の検査と CI の全テスト実行には含めます。リポジトリ内のスクリプトを検証する既存テストは、理由を [配置チェック](../scripts/check_test_layout.py) の `LAYOUT_EXCEPTIONS` に記載しています。
+リポジトリ内のスクリプトを検証するテストは、`scripts/` からの相対階層を `tests/scripts/` に再現し、`test_<module>.py` と命名します。
+
+複数モジュールの連携を検証する結合・E2E テストは `tests/integration/` に置きます。この階層はパス照合を免除し、`__init__.py` の検査と CI の全テスト実行には含めます。
 
 外部API不要のE2E検証は`uv run python -m unittest tests.integration.backtest.test_experiment_e2e -v`。
 固定の人工OHLCVを一時Parquetへ保存し、YAMLから実際のCLIプロセスを起動して、

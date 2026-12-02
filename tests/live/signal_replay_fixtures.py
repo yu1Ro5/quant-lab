@@ -2,10 +2,17 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
 OPEN = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
 ET = ZoneInfo("America/New_York")
+
+
+def mock_sdk() -> tuple[Mock, Mock]:
+    api = Mock()
+    api.subscribe.return_value = SimpleNamespace(status_code=200)
+    return Mock(), api
 
 
 def window_ticks(
