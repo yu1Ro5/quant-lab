@@ -130,7 +130,7 @@ body {
 <div class="wire pre-wire"><span>← 発注送信・必要時の口座照会</span><span class="line" aria-hidden="true"></span><span>→ 発注応答・口座情報</span></div>
 <section class="panel pre"><h3>注文処理機能 › 発注前処理・送信</h3>
 <div class="tiles"><div class="tile"><strong>注文候補の作成</strong><small>売買シグナルを数量・注文種別・価格条件付きの候補に変換</small></div>
-<div class="tile"><strong>発注実行の調停</strong><small>口座単位でリスク判定から送信までを直列化</small></div>
+<div class="tile"><strong>口座ごとの買付余力の二重使用防止</strong><small>先行注文に確保した資金を反映してから次の候補を判定</small></div>
 <div class="tile"><strong>発注前リスク判定</strong><small>買付余力・資金拘束・建玉・損失上限を確認</small></div>
 <div class="tile"><strong>発注意図の保存・重複送信防止</strong><small>注文内容と送信中の状態を保存し二重送信を防止</small></div>
 <div class="tile send"><strong>発注送信</strong><small>許可・保存済みの注文をTrading APIへ送信</small></div></div>
