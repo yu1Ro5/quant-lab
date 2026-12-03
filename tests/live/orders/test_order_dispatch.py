@@ -251,6 +251,51 @@ class TestOrderDispatcher(TestCase):
             )
         self.assertEqual(len(self.requests), 2)
 
+    def test_only_unreflected_reservation_is_deducted(self) -> None:
+        reflected = OrderIntentKey("offline", "cash", "reflected")
+        unreflected = OrderIntentKey("offline", "cash", "unreflected")
+        exceeds = OrderIntentKey("offline", "cash", "exceeds")
+        fits = OrderIntentKey("offline", "cash", "fits")
+
+        def read(key: OrderIntentKey, _: OrderCandidate) -> DispatchRiskInputs:
+            if key in (reflected, unreflected):
+                return risk_inputs(Decimal("1800"))
+            return risk_inputs(Decimal("1200"), frozenset({reflected}))
+
+        dispatcher = OrderDispatcher(self.path, read, allow, self.send)
+        for prior in (reflected, unreflected):
+            self.assertIs(
+                dispatcher.dispatch(
+                    candidate(prior.signal_id),
+                    environment=prior.environment,
+                    account_id=prior.account_id,
+                ),
+                SubmissionOutcome.ACCEPTED,
+            )
+
+        # Reject the 800 USD order first so both checks use the same reservations.
+        self.assertEqual(
+            dispatcher.dispatch(
+                replace(candidate(exceeds.signal_id), quantity=4),
+                environment=exceeds.environment,
+                account_id=exceeds.account_id,
+            ),
+            RiskCheckResult(RiskCheckReason.INSUFFICIENT_BUYING_POWER),
+        )
+        self.assertIs(
+            dispatcher.dispatch(
+                candidate(fits.signal_id),
+                environment=fits.environment,
+                account_id=fits.account_id,
+            ),
+            SubmissionOutcome.ACCEPTED,
+        )
+        self.assertEqual(
+            [request.key for request in self.requests], [reflected, unreflected, fits]
+        )
+        with self.store() as store:
+            self.assertIsNone(store.get(exceeds))
+
     def test_unconfirmed_buying_power_stops_before_saving(self) -> None:
         self.assert_unconfirmed(
             risk_inputs(None),
