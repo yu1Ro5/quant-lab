@@ -32,6 +32,25 @@ class OrderIntent:
     state: OrderIntentState
 
 
+class SubmissionOutcome(StrEnum):
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class SubmissionRequest:
+    key: OrderIntentKey
+    candidate: OrderCandidate
+    request_id: str
+
+
+@dataclass(frozen=True)
+class SubmissionRecord:
+    request: SubmissionRequest
+    outcome: SubmissionOutcome | None
+
+
 class OrderIntentConflict(ValueError):
     """The key already identifies an intent with different order terms."""
 
@@ -48,6 +67,7 @@ class OrderIntentStore:
         self._db = sqlite3.connect(path.resolve(), autocommit=True)
         try:
             self._db.execute("PRAGMA synchronous=FULL")
+            self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("""
                 CREATE TABLE IF NOT EXISTS order_intents (
                     environment TEXT NOT NULL,
@@ -60,6 +80,18 @@ class OrderIntentStore:
                     limit_price TEXT,
                     state TEXT NOT NULL CHECK (state IN ('saved', 'sending')),
                     PRIMARY KEY (environment, account_id, signal_id)
+                )
+            """)
+            self._db.execute("""
+                CREATE TABLE IF NOT EXISTS order_submissions (
+                    environment TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    signal_id TEXT NOT NULL,
+                    request_id TEXT NOT NULL UNIQUE,
+                    outcome TEXT CHECK (outcome IN ('accepted', 'rejected', 'unknown')),
+                    PRIMARY KEY (environment, account_id, signal_id),
+                    FOREIGN KEY (environment, account_id, signal_id)
+                        REFERENCES order_intents (environment, account_id, signal_id)
                 )
             """)
         except sqlite3.Error:
@@ -147,13 +179,20 @@ class OrderIntentStore:
         )
         return OrderIntent(key, candidate, OrderIntentState(state))
 
-    def begin_submission(self, key: OrderIntentKey) -> OrderIntent | None:
+    def begin_submission(
+        self, key: OrderIntentKey, *, request_id: str | None = None
+    ) -> OrderIntent | None:
         """Grant the single start only after SENDING commits successfully.
 
         Use the returned candidate for submission. None (missing or already
         SENDING) and exceptions both deny permission. A lost grant stays
-        consumed, including across restarts.
+        consumed, including across restarts. When supplied, the request ID
+        is recorded in the same transaction as the grant.
         """
+        if request_id is not None and (
+            not request_id or request_id != request_id.strip()
+        ):
+            raise ValueError("request ID must be non-empty and unpadded")
         with self._write_transaction():
             updated = self._db.execute(
                 """
@@ -168,4 +207,63 @@ class OrderIntentStore:
             intent = self.get(key)
             if intent is None or intent.state is not OrderIntentState.SENDING:
                 raise RuntimeError("order intent missing or not sending after update")
+            if request_id is not None:
+                self._db.execute(
+                    """
+                    INSERT INTO order_submissions
+                        (environment, account_id, signal_id, request_id)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (*key, request_id),
+                )
         return intent
+
+    def record_submission_outcome(
+        self, request: SubmissionRequest, outcome: SubmissionOutcome
+    ) -> None:
+        """Record the immediate response once for the committed request."""
+        with self._write_transaction():
+            updated = self._db.execute(
+                """
+                UPDATE order_submissions SET outcome = ?
+                WHERE environment = ? AND account_id = ? AND signal_id = ?
+                    AND request_id = ? AND outcome IS NULL
+                """,
+                (outcome, *request.key, request.request_id),
+            )
+            if updated.rowcount != 1:
+                raise RuntimeError(
+                    "submission request missing or outcome already recorded"
+                )
+
+    def get_submission(self, key: OrderIntentKey) -> SubmissionRecord | None:
+        """Read the committed request and its immediate outcome, if recorded."""
+        row = self._db.execute(
+            """
+            SELECT request_id, outcome FROM order_submissions
+            WHERE environment = ? AND account_id = ? AND signal_id = ?
+            """,
+            key,
+        ).fetchone()
+        if row is None:
+            return None
+        request_id, outcome = row
+        intent = self.get(key)
+        if intent is None:
+            raise RuntimeError("submission record is missing its order intent")
+        return SubmissionRecord(
+            SubmissionRequest(key, intent.candidate, request_id),
+            None if outcome is None else SubmissionOutcome(outcome),
+        )
+
+    def unresolved_submission_keys(self) -> tuple[OrderIntentKey, ...]:
+        """Find requests for reconciliation, including starts without an outcome."""
+        rows = self._db.execute(
+            """
+            SELECT environment, account_id, signal_id FROM order_submissions
+            WHERE outcome IS NULL OR outcome = ?
+            ORDER BY environment, account_id, signal_id
+            """,
+            (SubmissionOutcome.UNKNOWN,),
+        )
+        return tuple(OrderIntentKey(*row) for row in rows)
