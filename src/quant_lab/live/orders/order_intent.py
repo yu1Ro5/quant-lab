@@ -267,3 +267,25 @@ class OrderIntentStore:
             (SubmissionOutcome.UNKNOWN,),
         )
         return tuple(OrderIntentKey(*row) for row in rows)
+
+    def potentially_reserved_keys(
+        self, *, environment: str, account_id: str
+    ) -> tuple[OrderIntentKey, ...]:
+        """Find committed starts without a recorded explicit rejection."""
+        rows = self._db.execute(
+            """
+            SELECT intent.environment, intent.account_id, intent.signal_id
+            FROM order_intents AS intent
+            LEFT JOIN order_submissions AS submission
+                USING (environment, account_id, signal_id)
+            WHERE intent.environment = ? AND intent.account_id = ?
+                AND intent.state = ? AND submission.outcome IS NOT ?
+            """,
+            (
+                environment,
+                account_id,
+                OrderIntentState.SENDING,
+                SubmissionOutcome.REJECTED,
+            ),
+        )
+        return tuple(OrderIntentKey(*row) for row in rows)
