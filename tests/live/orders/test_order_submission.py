@@ -157,6 +157,26 @@ class OrderSubmissionTests(TestCase):
         self.assertEqual(self.store.unresolved_submission_keys(), ())
         self.assertEqual(self.fake.calls, [])
 
+    def test_gate_exception_propagates_without_starting_submission(self) -> None:
+        self.save_order()
+        failure = RuntimeError("trading permission check failed")
+
+        def fail_gate(_: OrderIntent) -> bool:
+            raise failure
+
+        with self.assertRaises(RuntimeError) as raised:
+            submit_order(self.store, KEY, fail_gate, self.fake)
+
+        self.assertIs(raised.exception, failure)
+        self.assertEqual(self.fake.calls, [])
+        self.store.close()
+        with closing(OrderIntentStore(self.path)) as reopened:
+            self.assertEqual(
+                reopened.get(KEY), OrderIntent(KEY, CANDIDATE, OrderIntentState.SAVED)
+            )
+            self.assertIsNone(reopened.get_submission(KEY))
+            self.assertEqual(reopened.unresolved_submission_keys(), ())
+
     def test_failed_p3_save_leaves_no_sendable_order(self) -> None:
         self.store._db.set_authorizer(
             deny_sqlite_action(sqlite3.SQLITE_TRANSACTION, "COMMIT")
