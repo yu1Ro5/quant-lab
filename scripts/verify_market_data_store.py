@@ -23,7 +23,7 @@ from webull.core.retry.retry_condition import RetryCondition  # type: ignore[imp
 from webull.data.data_streaming_client import DataStreamingClient  # type: ignore[import-untyped,import-not-found]
 from webull.data.quotes.market_streaming_data import MarketDataStreaming  # type: ignore[import-untyped,import-not-found]
 
-from quant_lab.integrations.webull.market_stream import MarketStream
+from quant_lab.integrations.webull.market_stream import MarketStream, StreamStatus
 from quant_lab.market_data.five_minute_bars import FiveMinuteBars, TradeDisposition
 from quant_lab.market_data.market_data_store import MarketDataStore
 from quant_lab.market_data.sessions import regular_session_schedule
@@ -164,7 +164,7 @@ def observe(day, end, client, store, directory, *, immediate=False):
         dispositions[reason.value if reason else "not_ready"] += 1
         store.save_trade(str(m2_ticks), trade, reason)
 
-    MarketStream(client, MarketDataStreaming, [SYMBOL], on_trade)
+    stream = MarketStream(client, MarketDataStreaming, [SYMBOL], on_trade)
     connect = client.on_connect_success
     receive = client.on_quotes_message
     disconnect = client.on_disconnect
@@ -172,6 +172,10 @@ def observe(day, end, client, store, directory, *, immediate=False):
     def registered(*args):
         nonlocal bars, registration_before_open
         connect(*args)
+        if bars is not None or stream.status(SYMBOL) in (
+            StreamStatus.WAITING_FOR_REGISTRATION, StreamStatus.DISCONNECTED
+        ):
+            return
         covered_from = datetime.now(UTC)
         registration_before_open = covered_from.astimezone(ET).time() <= wall_time(
             9, 30
