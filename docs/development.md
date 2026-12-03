@@ -23,6 +23,7 @@ uv sync --locked
 uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance"
 uv run --locked ruff check .
 uv run --locked mypy .
+uv run --locked python scripts/check_test_layout.py
 uv run --locked python -m unittest discover -v
 ```
 
@@ -37,7 +38,7 @@ CIは全単体テストを実行し、skipが1件でもあれば失敗する。�
 依存関係を同期したら、リポジトリのルートで次を実行する。MacとCIで同じコマンドを使える。
 
 ```bash
-uv run --locked python -m unittest -v tests.live.test_signal_probe
+uv run --locked python -m unittest -v tests.integration.live.test_signal_replay
 ```
 
 `test_offline_replay_*` は、固定UTC受信時刻で人工AAPL TICKを模擬SDKクライアントからM2へ渡す。M3は各区間の終了から4秒後には足を返さず、5秒後に一度だけ結果を返す。区間終了の3秒後に届く約定も、ETの約定時刻に従って終了した区間の終値に含める。M5には人工の `FLAT` と利用可能な過去足を渡し、先頭5分の高値102、安値99をORBの寄り付きレンジに使う。認証情報や実API接続は不要。
@@ -76,22 +77,31 @@ uv run --locked python -m unittest -v tests.live.test_signal_probe
 
 ## テストの構成
 
-外部API不要のE2E検証は`uv run python -m unittest tests.backtest.test_experiment_e2e -v`。
+単一モジュールのテストは、`src/quant_lab/` からの相対階層を `tests/` に再現し、`test_<module>.py` と命名します。たとえば、`src/quant_lab/live/orders/risk_check.py` のテストは `tests/live/orders/test_risk_check.py` に置きます。`unittest discover` が見つけられるよう、テストを含む各階層に `__init__.py` を置きます。
+
+リポジトリ内のスクリプトを検証するテストは、`scripts/` からの相対階層を `tests/scripts/` に再現し、`test_<module>.py` と命名します。
+
+複数モジュールの連携を検証する結合・E2E テストは `tests/integration/` に置きます。この階層はパス照合を免除し、`__init__.py` の検査と CI の全テスト実行には含めます。
+
+外部API不要のE2E検証は`uv run python -m unittest tests.integration.backtest.test_experiment_e2e -v`。
 固定の人工OHLCVを一時Parquetへ保存し、YAMLから実際のCLIプロセスを起動して、
 取引・期待損益・5種類の成果物・再実行時の再現性を確認します。部品のモックは使用しません。
 ゼロ取引のCLI検証も維持しています。
 
-テストは`tests/backtest/`内で次のように分離しています。
+バックテストに関係する主なテストを以下に示します。パスは `tests/` からの相対パスです。
 
-- `fixtures.py`：共通の人工OHLCV・設定・実コンポーネント実行ヘルパー
-- `test_experiment_config.py`：YAML設定検証
-- `test_intraday_engine.py`：時系列・建玉管理・部品連携
-- `test_entry.py` / `test_exit.py` / `test_sizing.py`：各戦略
-- `test_execution.py`：仮想約定・コスト・現金
-- `test_sessions.py`：立会・DST・時刻ラベル・欠損データ
-- `test_registry.py`：戦略登録と差し替え
-- `test_experiment_metrics.py`：実験の成績集計
-- `test_runner.py`：結果保存・入力識別・品質警告
-- `test_experiment_e2e.py`：CLIから成果物までの一気通貫検証
+- `backtest/fixtures.py`：共通の人工OHLCV・設定・実コンポーネント実行ヘルパー
+- `backtest/test_config.py`：YAML設定検証
+- `backtest/test_intraday_engine.py`：時系列・建玉管理・部品連携
+- `strategies/entry/test_orb.py` / `backtest/strategies/sizing/test_fixed_shares.py`：エントリー判定と数量決定
+- `backtest/test_execution.py`：仮想約定・コスト・現金
+- `backtest/test_sessions.py`：立会・DST・時刻ラベル・欠損データ
+- `backtest/test_registry.py`：戦略登録と差し替え
+- `backtest/test_metrics.py`：取引と実験の成績集計
+- `backtest/test_runner.py`：結果保存・入力識別・品質警告
+- `integration/backtest/test_exit.py`：各決済戦略とエンジンの連携
+- `integration/backtest/test_experiment_e2e.py`：CLIから成果物までの一気通貫検証
+- `integration/backtest/test_orb_timing.py`：確定足のシグナルと次足の約定
+- `integration/backtest/test_quality_gate.py`：品質判定、実験実行、CLIの連携
 
 既存MVPのテストも維持しています。全テストは`uv run python -m unittest discover -v`で実行します。

@@ -7,8 +7,7 @@ import pandas as pd
 from quant_lab.backtest.config import parse_config
 from quant_lab.backtest.sessions import prepare_sessions
 from quant_lab.strategies.entry import Orb
-
-from .fixtures import candles, configuration, execute
+from tests.backtest.fixtures import candles, configuration, execute
 
 
 class OrbTimingTests(unittest.TestCase):
