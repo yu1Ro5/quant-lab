@@ -41,7 +41,7 @@
 
 ## 検証コマンド
 
-- MacのT3 Code worktreeで検証する場合は、リポジトリルートで `export UV_CACHE_DIR="$PWD/.uv-cache"` を設定し、`uv sync --locked --python 3.12` で依存関係を準備してください。後続の `uv run --locked` にも同じ設定を適用し、別のシェルでは設定し直してください。
+- MacのT3 Code worktreeで検証する場合は、リポジトリルートで `export UV_CACHE_DIR="$PWD/.uv-cache"` を設定し、`uv sync --locked --python 3.14` で依存関係を準備してください。後続の `uv run --locked` にも同じ設定を適用し、別のシェルでは設定し直してください。
 - 通常のMacターミナル、GitHub Actions、Codex Cloudでは、キャッシュディレクトリを指定せずに `uv` を実行してください。
 - キャッシュの書き込み権限エラーはコードやテストの失敗として扱わず、実行環境の問題として切り分けてください。
 

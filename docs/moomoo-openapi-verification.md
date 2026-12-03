@@ -55,7 +55,7 @@ Macでの成功をCloudでの成功として扱わない。MacのlocalhostはClo
 まず既存機能が正常な環境を確立する。
 
 ```bash
-uv sync --locked --python 3.12
+uv sync --locked --python 3.14
 uv run python -m unittest discover -v
 uv run ruff check .
 uv run mypy .

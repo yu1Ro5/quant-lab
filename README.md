@@ -78,7 +78,7 @@ uv run python -m quant_lab.backtest --config configs/experiments/aapl_orb_30m.ya
 
 ## セットアップと検証
 
-- Python 3.12以上と [uv](https://docs.astral.sh/uv/) が必要です。依存関係は `pyproject.toml` に集約し、`uv.lock` で固定します
+- Python 3.14（3.15未満）と [uv](https://docs.astral.sh/uv/) が必要です。依存関係は `pyproject.toml` に集約し、`uv.lock` で固定します
 - グラフの期間切替を含む開発テストには Node.js 24 が必要です
 
 ```bash

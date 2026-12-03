@@ -84,7 +84,7 @@ YahooのCloseも、株式分割などの表示・調整規則が提供元間で�
 ## Macでの再実行
 
 ```bash
-uv sync --locked --python 3.12
+uv sync --locked --python 3.14
 
 # 2026年初〜実行時点で確定した最終営業日。データ取得と検証のみ。
 uv run --locked \
