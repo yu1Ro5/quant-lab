@@ -16,11 +16,11 @@
 
 ## CIとローカル検証
 
-検証の正本は [CI workflow](../.github/workflows/ci.yml)。Python 3.12とNode.js 24を用意し、次を実行する。依存関係やlint規則はプロジェクト設定を参照し、この文書へ転記しない。
+検証の正本は [CI workflow](../.github/workflows/ci.yml)。Python 3.14とNode.js 24を用意し、次を実行する。依存関係やlint規則はプロジェクト設定を参照し、この文書へ転記しない。
 
 ```bash
 uv sync --locked
-uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance"
+uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance; from webull.data.data_streaming_client import DataStreamingClient"
 uv run --locked ruff check .
 uv run --locked mypy .
 uv run --locked python scripts/check_test_layout.py

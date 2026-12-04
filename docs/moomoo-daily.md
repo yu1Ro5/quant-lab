@@ -41,12 +41,12 @@ HTML/PNG出力はその時点のチャット環境では実検証できなかっ
 
 ## Macでの実行
 
-リポジトリのルートで実行する。Python 3.12、uv、ログイン済みの公式moomoo OpenDが必要。
+リポジトリのルートで実行する。Python 3.14、uv、ログイン済みの公式moomoo OpenDが必要。
 接続先は `127.0.0.1:11111` 固定。IDやパスワードをCLIへ渡す必要はない。
 OpenDの認証状態・設定・ログはリポジトリ外に置く。発注・取引アンロックは行わない。
 
 ```bash
-uv sync --locked --python 3.12
+uv sync --locked --python 3.14
 
 # SDKとグラフ依存はpyproject.toml/uv.lockに含まれる
 uv run --locked python -m quant_lab.stock.daily fetch \

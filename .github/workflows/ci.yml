@@ -26,7 +26,7 @@ jobs:
           enable-cache: true
 
       - name: Set up Python
-        run: uv python install 3.12
+        run: uv python install 3.14
 
       - name: Set up Node for chart controller tests
         uses: actions/setup-node@v7
@@ -38,7 +38,7 @@ jobs:
         run: uv sync --locked
 
       - name: Verify stock library imports
-        run: uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance"
+        run: uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance; from webull.data.data_streaming_client import DataStreamingClient"
 
       - name: Run ruff
         run: uv run --locked ruff check .

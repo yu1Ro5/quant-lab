@@ -172,8 +172,9 @@ SDKの `on_disconnect` が発火すると、そのインスタンスは
 そのSDKの受信ループのエラー処理に従う。
 
 [公式SDK 3.1.2](https://pypi.org/project/webull-openapi-python-sdk/3.1.2/) は
-通常依存として `uv.lock` で管理する。SDKの対応範囲に合わせて、プロジェクトは
-Python 3.12以上3.15未満をサポートする。#45・#91で使用した同版の
+通常依存として `uv.lock` で管理する。プロジェクトは Python 3.14 を使用する。
+Python 3.12・3.13 向けの SDK が要求する `cryptography<43` を回避し、
+修正版の `cryptography` を利用するため。#45・#91で使用した同版の
 ソースでコールバックとデコード後の型を確認した。日本向け本番の通常取引中に
 AAPLの `Tick.time` が米東部の `HH:MM:SS` 形式で届くことを確認した。
 `basic.timestamp` はSDKと同様にUnixミリ秒で読み、米東部の日付を得るために使う。

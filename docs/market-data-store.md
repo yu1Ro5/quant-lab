@@ -10,7 +10,7 @@
 
 ## Mac での予約観測
 
-作業ツリーのルートで実行する。macOS の caffeinate、uv、Python 3.12、SDK 3.1.2、既存のキーチェーン項目と AAPL TICK の購読権限が前提。Mac を充電につなぎ、ふたとターミナルを開けておく。画面消灯は可。Ctrl-C で中止する。
+作業ツリーのルートで実行する。macOS の caffeinate、uv、Python 3.14、SDK 3.1.2、既存のキーチェーン項目と AAPL TICK の購読権限が前提。Mac を充電につなぎ、ふたとターミナルを開けておく。画面消灯は可。Ctrl-C で中止する。
 
 ```zsh
 M4_DAY=2026-12-02
@@ -18,10 +18,10 @@ umask 077
 M4_DIR=$(mktemp -d "${TMPDIR:-/tmp}/quant-m4.XXXXXX")
 print -r -- "$M4_DIR"
 m4_probe() {
-  uv run --locked --python 3.12 python -u scripts/verify_market_data_store.py --directory "$M4_DIR" "$@"
+  uv run --locked --python 3.14 python -u scripts/verify_market_data_store.py --directory "$M4_DIR" "$@"
 }
-uv sync --locked --python 3.12 && m4_probe --check &&
-  caffeinate -is uv run --locked --python 3.12 python -u scripts/verify_market_data_store.py --date "$M4_DAY" --directory "$M4_DIR"
+uv sync --locked --python 3.14 && m4_probe --check &&
+  caffeinate -is uv run --locked --python 3.14 python -u scripts/verify_market_data_store.py --date "$M4_DAY" --directory "$M4_DIR"
 if [[ -f "$M4_DIR/counts.json" ]]; then m4_probe --verify; fi
 ```
 
