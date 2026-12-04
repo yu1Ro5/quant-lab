@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -75,6 +75,28 @@ class HistoricalBar:
     bar: Bar
 
 
+@dataclass(frozen=True)
+class HistoryReply:
+    """An observation-path candidate with its HTTP response time."""
+
+    candidate: HistoricalBar | None
+    received_at: datetime
+
+
+class HistoryError(Exception):
+    def __init__(
+        self,
+        issue: BarIssue,
+        received_at: datetime | None = None,
+        *,
+        retryable: bool = True,
+    ) -> None:
+        super().__init__(issue.value)
+        self.retryable = retryable
+        self.issue = issue
+        self.received_at = received_at
+
+
 HistoryProvider = Callable[[str, pd.Timestamp, pd.Timestamp], HistoricalBar | None]
 
 
@@ -101,6 +123,21 @@ def _valid_bar(bar: Bar) -> bool:
         and 0 < bar.low <= min(bar.open, bar.close) <= max(bar.open, bar.close) <= bar.high
         and bar.volume > 0
     )
+
+
+def complete_from_history(result: BarResult, candidate: HistoricalBar | None) -> BarResult:
+    if candidate is None:
+        issue = BarIssue.HISTORY_UNAVAILABLE
+    elif (
+        candidate.symbol == result.symbol
+        and candidate.bar.start == result.start
+        and candidate.bar.end == result.end
+        and _valid_bar(candidate.bar)
+    ):
+        return replace(result, bar=candidate.bar, source=BarSource.HISTORY)
+    else:
+        issue = BarIssue.HISTORY_INVALID
+    return replace(result, issues=tuple(sorted((*result.issues, issue))))
 
 
 class FiveMinuteBars:
@@ -237,23 +274,11 @@ class FiveMinuteBars:
                     return BarResult(self._symbol, start, end, bar, BarSource.STREAM, ())
                 issues.add(BarIssue.INVALID_TRADE)
 
-        if self._history is not None:
-            try:
-                candidate = self._history(self._symbol, start, end)
-            except Exception:
-                issues.add(BarIssue.HISTORY_FAILED)
-            else:
-                if candidate is None:
-                    issues.add(BarIssue.HISTORY_UNAVAILABLE)
-                elif (
-                    candidate.symbol == self._symbol and candidate.bar.start == start
-                    and candidate.bar.end == end and _valid_bar(candidate.bar)
-                ):
-                    return BarResult(
-                        self._symbol, start, end, candidate.bar,
-                        BarSource.HISTORY, tuple(sorted(issues)),
-                    )
-                else:
-                    issues.add(BarIssue.HISTORY_INVALID)
-
-        return BarResult(self._symbol, start, end, None, None, tuple(sorted(issues)))
+        result = BarResult(self._symbol, start, end, None, None, tuple(sorted(issues)))
+        if self._history is None:
+            return result
+        try:
+            candidate = self._history(self._symbol, start, end)
+        except Exception:
+            return replace(result, issues=tuple(sorted((*issues, BarIssue.HISTORY_FAILED))))
+        return complete_from_history(result, candidate)
