@@ -34,28 +34,5 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Verify stock library imports
-        run: uv run --locked python -c "import moomoo; import plotly; import kaleido; import yfinance; from webull.data.data_streaming_client import DataStreamingClient"
-
-      - name: Run ruff
-        run: uv run --locked ruff check .
-
-      - name: Run mypy
-        run: uv run --locked mypy .
-
-      - name: Check test layout
-        run: uv run --locked python scripts/check_test_layout.py
-
-      - name: Run unittest without skips
-        run: |
-          uv run --locked python - <<'PY'
-          import sys
-          import unittest
-
-          suite = unittest.defaultTestLoader.discover('.')
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          sys.exit(0 if result.wasSuccessful() and not result.skipped else 1)
-          PY
+      - name: Run project checks
+        run: scripts/check.sh

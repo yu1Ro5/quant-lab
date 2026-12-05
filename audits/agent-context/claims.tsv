@@ -1,0 +1,360 @@
+file	baseline_lines	class	evidence_or_disposition
+.agents/skills/more/SKILL.md	2-3	judgment	呼び出し名と利用意図は明示起動機能のメタデータ。通常実装タスクとは別の利用場面。
+.agents/skills/more/SKILL.md	8	mechanical	候補3件の上限と優先順の出力形式は結果の制約として検査可能。
+.agents/skills/more/SKILL.md	8,12-13	judgment	未完了の依頼を優先し、会話がなければ最近の変更・実装・テストを調べ一対象を選ぶ。根拠がなければ明示。
+.agents/skills/more/SKILL.md	14	mechanical	branch/HEAD/差分/未追跡・PRとCI対象SHAを比較する処理はスクリプト化可能。
+.agents/skills/more/SKILL.md	14-15	judgment	未確認事項の扱い、並行作業との重複・差分の所有者は文脈に基づき判断。
+.agents/skills/more/SKILL.md	19-21	judgment	完了条件・回帰検証の穴を根拠から選び、負例を含む既存テスト・進行中PRとの重複を除外。具体的効果のない提案は出さない。
+.agents/skills/more/SKILL.md	22	judgment	明示起動のみなら理由付きの読み取り提案。書き込みは依頼時のみ。
+.agents/skills/more/SKILL.md	23	mechanical	指定件数、未指定なら1件という実行上限は出力・操作件数で検査可能。
+.agents/skills/more/SKILL.md	23-24	judgment	優先順位・実行許可・破壊的操作・スコープを確認し、結果・検証・未確認項目を返す。
+.agents/skills/more/SKILL.md	28-31	mechanical	提案例の最大3件・実行既定1件・指定上限2件・該当なしを呼び出し契約の例題にできる。
+.agents/skills/next-session-prompt/SKILL.md	2-3	judgment	呼び出し名と独立した実装依頼の作成という明示起動機能。
+.agents/skills/next-session-prompt/SKILL.md	8	judgment	選定・引き継ぎ文作成まで。実装・外部操作・実接続権限は次の依頼で判断。
+.agents/skills/next-session-prompt/SKILL.md	12	judgment	未着手機能の順序・Issue達成範囲・後続分の判別はロードマップと現在の実装に依存。
+.agents/skills/next-session-prompt/SKILL.md	13-14	mechanical	branch・head・PR base・check SHA・マージ状態はGit/GitHubメタデータから取得・照合可能。
+.agents/skills/next-session-prompt/SKILL.md	13-15	judgment	未マージと未着手の区別、証拠不足、依存待ち・再利用・並行可能性の判断には機能と依頼の理解が必要。
+.agents/skills/next-session-prompt/SKILL.md	19	mechanical	Markdownの独立ブロック・構造、指定するフィールドの有無は構造化できる。
+.agents/skills/next-session-prompt/SKILL.md	19-22	judgment	選定理由・範囲・依存・関連URL・推奨base・既存変更を尊重する着手条件を会話抜きで明示。
+.agents/skills/next-session-prompt/SKILL.md	23	mechanical	完了条件ごとの入力・コマンド・値・SHA・skip・結果を構造化レコードで照合可能。
+.agents/skills/next-session-prompt/SKILL.md	23-24	judgment	実機とmockの証拠・必要性、未確認時の保留、時間外の代替・中止と制限・権限・秘密の選別。
+.agents/skills/next-session-prompt/SKILL.md	24	mechanical	提示スクリプトの存在・対象SHAでの読取・コマンド構文は機械検査可能。
+.agents/skills/next-session-prompt/SKILL.md	25,27	judgment	提出範囲と引き継ぎ文の自足性、証拠と未知の区別を依頼条件に照らす。
+.github/pull_request_template.md	3,5	mechanical	Closes/Refsの形式はチェック可能。完了・部分対応の実態はIssueとの照合が必要。
+.github/pull_request_template.md	6-9	judgment	目的・変更前後の利用者への影響・重要な設計判断の記載は著者が行う。
+.github/pull_request_template.md	13,15-16	mechanical	必須検証欄・成功失敗skip件数・CIのURLは構造化可能。
+.github/pull_request_template.md	13,15-16	judgment	未実施理由やCI外のコマンド結果の正しさを報告。
+.github/pull_request_template.md	20-22	judgment	残件・互換性・実機要否・再開条件・費用/通知/更新の影響を変更内容に即して明記。
+AGENTS.md	5	judgment	Issue自動化に限り未実装要件を運用仕様で確認する。起動の文脈判断が必要。
+AGENTS.md	6	judgment	Issueの完了条件を優先し、追加変更の理由を説明する。関連性は差分だけでは決まらない。
+AGENTS.md	7	mechanical	開始時に git status --short --branch と未追跡一覧を取得する処理はランチャーにできる。
+AGENTS.md	7	judgment	既存差分・並行作業の所有者と上書き可否は人の判断。
+AGENTS.md	8	mechanical	baseとheadの祖先関係、依存PRのbase表示はGit/GitHubメタデータで検査可能。
+AGENTS.md	8-10	judgment	依存起点・依頼外コミットの判別、契約変更の要否、質問時に回答だけ返す判断には依頼内容が必要。
+AGENTS.md	9	mechanical	既知のCLI・YAML・出力契約は tests/backtest/test_cli.py 等の互換性試験で検証可能。
+AGENTS.md	11	mechanical	PRの必須欄・closing形式をPR本文の構文チェックへ。部分対応への適用を区別する。
+AGENTS.md	11	judgment	完了・部分対応の区別、報告の真実性、ghオプションの選択は文脈判断。
+AGENTS.md	12	judgment	セルフレビュー、指摘修正の再検証、未対応の正確な申告、マージ許可は人が判断する。
+AGENTS.md	16	judgment	新規配置は責務とIssue範囲から判断。設計が将来像を含むため現構造だけでは決まらない。
+AGENTS.md	17-18	judgment	読者が探す場所、設計・手順と機能一覧の使い分けは編集判断。一文に短縮可能。
+AGENTS.md	22-23	judgment	gitとホスト連携の使い分け。利用可能な認証・ツールの状態はCIの外。
+AGENTS.md	24	judgment	認証発行や変更には利用者の承認が必要。
+AGENTS.md	28	mechanical	通常テスト中の外部通信をランナーで制限可能。既存モックだけでは新規呼び出しを遮断できない。
+AGENTS.md	28-29	judgment	関連検証選定と報告。警告を隠す行為、実測・推測の違いは差分のみで判定不能。
+AGENTS.md	30-31	judgment	通信・認証・実装の切り分け、不足証拠・再開条件の報告、仕様衝突や副作用の承認は実行文脈依存。
+AGENTS.md	32-33	judgment	注文・訂正・取消・アンロック、認証情報要求、会話・個人情報掲載に関する利用者の権限境界。開発CIで実行時の権限を代替不可。
+AGENTS.md	37-39	judgment	日本語報告、原文の識別子、必要な用語補足と説明の簡潔さは伝達上の判断。
+AGENTS.md	40	judgment	互換性・品質・安全上の問題と影響を優先するレビュー基準。
+AGENTS.md	40	restates	lintは .github/workflows/ci.yml のRuffで実行済み。CIの説明を削除候補。
+AGENTS.md	44-45	mechanical	T3 worktreeのMacだけローカルキャッシュを指定する環境別ラッパーでsync/runを統一可能。
+AGENTS.md	44	restates	Python対象バージョンは pyproject.toml と .python-version にある。
+AGENTS.md	46	judgment	キャッシュ書込み失敗の原因とコード失敗を区別して報告する。
+AGENTS.md	50	mechanical	SDK取得時のページ継続・頻度・取得枠とOHLCV契約は人工応答でテスト可能。
+AGENTS.md	50-51	judgment	大量・少量でSDKとMCPを選び、API調査時は公式Skill、既存処理の置き換えは依頼範囲で判断。
+AGENTS.md	52-53	judgment	moomooは相場参照限定。注文コード実行を禁止。MCPで指定するquote:readは開発環境側の権限でSDKには及ばない。
+AGENTS.md	53	mechanical	MCPの設定を所有する環境ならスコープ・許可ツール一覧を照合可能。repo内に設定なし。
+AGENTS.md	54	judgment	既存Mac環境を使い、未確認スクリプトを実行しない。環境の再初期化は人の判断。
+AGENTS.md	55	mechanical	既知の機密ファイルや実データパスは追跡禁止検査が可能。.gitignoreは通常の追加のみ抑制。
+AGENTS.md	55	judgment	任意のログ・成果物内の未特定秘密やユーザー設定の判別には確認が要る。
+AGENTS.md	56	judgment	Mac/Cloudの接続・認証・Skillsの共有を前提にしない。Cloudからの実接続は個別の権限判断。
+AGENTS.md	56	mechanical	人工データのみで取得後の処理を試験する構成はCIで自動化可能。
+AGENTS.md	57	mechanical	銘柄・日付・セッション・価格調整・出来高単位の一致を入力契約で検査可能。
+AGENTS.md	57	judgment	未確認や失敗を成功と記さない。29と統合候補。
+AGENTS.md	59	judgment	実測記録の参照先。必要な時の人間向けリンクで足りる。
+README.md	3	mechanical	CIバッジのURLはリンク検査可能。利用者向けナビ。
+README.md	5,93	judgment	個人の研究目的・仮想取引使用の説明。利用者に示す目的と権限境界。
+README.md	11-14	restates	各機能は src/quant_lab/stock、backtest、tests/integration/backtest で確認可能。利用者向けリンクは指示から分離。
+README.md	18-25	restates	固定Parquetと python -m quant_lab.backtest は実在する入口。利用者のクイックスタート。
+README.md	27-34	mechanical	サンプルCLIの7件・2取引・50%・-25円はコミット済み入力の出力比較で自動確認可能。
+README.md	38-40	restates	必須品質ゲート・先読み禁止・run保存は tests/integration/backtest/test_quality_gate.py、test_orb_timing.py、tests/backtest/test_runner.py を正本に。
+README.md	41	judgment	OOS閲覧前に候補を固定する評価規律。人間がデータを見る行為はCI外。
+README.md	42	judgment	読み取り限定・秘密と実データの管理は利用者への制約。
+README.md	48-55	restates	東証取得CLI・出力先と引数は src/quant_lab/stock/fetch.py と tests/stock/test_fetch.py。利用者向け例。
+README.md	55	judgment	提供元の取得可能期間は外部条件。現在の実サーバー状況は未検証。
+README.md	59-66	restates	品質検査と正式実験のコマンド・設定例はCLIとconfigsで再現。利用者向け導線。
+README.md	70-77	mechanical	相対リンクの有効性はlint可能。文書一覧の掲載自体はナビであり指示ではない。
+README.md	81-89	restates	Python・Node版、lock、CIの起動条件・検証内容は pyproject.toml、uv.lock、.github/workflows/ci.yml にある。利用者向け導入例。
+README.md	94-95	judgment	外部データの提供元・利用条件・精度の判断、moomoo実機方針へのリンクは人向け注意。
+docs/agent-issue-lifecycle.md	5-6	judgment	Issue主体の運用と未稼働の注意は利用者向け仕様。ci.ymlに起動ジョブなし。
+docs/agent-issue-lifecycle.md	10-11	mechanical	将来のイベントフィルタで新規ready、所有者、開いたIssue、有効フラグを照合。
+docs/agent-issue-lifecycle.md	15-17	mechanical	将来の状態型でready/running/needs-inputと操作主体を定義。
+docs/agent-issue-lifecycle.md	19	mechanical	相互排他と実行台帳の照合を状態遷移テストへ。
+docs/agent-issue-lifecycle.md	20	mechanical	同一Issue一実行・全体三実行・待機を並行試験へ。
+docs/agent-issue-lifecycle.md	24-25	mechanical	将来のIssue進捗とPRリンク、不要なラベルはGitHubクライアントの契約試験へ。
+docs/agent-issue-lifecycle.md	25	judgment	変更・CI・レビューの妥当性判断は人が行う。
+docs/agent-issue-lifecycle.md	27	mechanical	初回Draft PRと再開時の再利用を永続IDの結合試験へ。
+docs/agent-issue-lifecycle.md	28	mechanical	修正3回の通算上限を再起動・再着手試験へ。
+docs/agent-issue-lifecycle.md	29	mechanical	終了時のラベル除去を終了処理試験へ。
+docs/agent-issue-lifecycle.md	29-32	judgment	レビュー待ちの確認、実機要否、人のマージ。共通指示への重複参照は省略可。
+docs/agent-issue-lifecycle.md	36	judgment	操作UI未決定。実行有無の確認は運用者向け。
+docs/agent-issue-lifecycle.md	38	mechanical	停止フラグ、実行停止確認、理由・ラベル記録を将来の停止試験へ。
+docs/agent-issue-lifecycle.md	39	mechanical	旧実行停止確認を前提に新イベントで既存PRを再開。
+docs/agent-issue-lifecycle.md	39	judgment	障害原因を解消できたかは人間判断。
+docs/agent-issue-lifecycle.md	40	mechanical	修正上限超過の拒否、Issueへの経緯記録を試験へ。
+docs/agent-issue-lifecycle.md	40	judgment	上限後の人間による判断。
+docs/agent-issue-lifecycle.md	41	mechanical	ラベルロールバック時の停止・未使用検査、既存PR/ブランチ保存を試験へ。
+docs/agent-issue-lifecycle.md	45	mechanical	自動試験の外部接続はモックとネットワーク制限で強制可能。
+docs/agent-issue-lifecycle.md	45	judgment	実GitHub試験への同意と対象Issueを確認する判断。
+docs/agent-issue-lifecycle.md	49	mechanical	無効・未許可・権限不明・閉鎖Issueのパラメータ試験。
+docs/agent-issue-lifecycle.md	50	mechanical	イベント冪等性とコメント・PR重複防止の並行試験。
+docs/agent-issue-lifecycle.md	51	mechanical	Issue単位と全体上限の並行試験。20と同一。
+docs/agent-issue-lifecycle.md	52	mechanical	実行台帳とラベル不一致の復旧試験。19と同一。
+docs/agent-issue-lifecycle.md	53	mechanical	再開時のPR/ブランチ/回数保持試験。27–28と同一。
+docs/agent-issue-lifecycle.md	54	mechanical	再起動後4回目拒否と経過記録試験。28、40と同一。
+docs/agent-issue-lifecycle.md	55	mechanical	停止確認前の再起動拒否。38–39と同一。
+docs/agent-issue-lifecycle.md	56	mechanical	将来の権限分離と秘密へのアクセス制限を実行環境で強制。
+docs/agent-issue-lifecycle.md	57	mechanical	ロールバック時に起動/破壊しない試験。41と同一。
+docs/architecture.md	3	mechanical	同一入力・同一判断の再現は両入口の差分試験へ。現行tests/integration/live/test_signal_replay.pyはライブ側のみ。
+docs/architecture.md	3	judgment	実行環境別に約定・損益の前提を分ける境界判断。
+docs/architecture.md	7	judgment	新機能に応じて段階移行。
+docs/architecture.md	7,10-22	restates	既存構成はgit ls-files、pyproject.toml、configs/、src/quant_labで確認可能。
+docs/architecture.md	15	mechanical	配布設定例の資格情報混入防止は既知形式の秘密検査が可能。任意の個人情報は人が確認。
+docs/architecture.md	23-24	judgment	exit/sizingを共有する目標構成。現行はbacktest配下。
+docs/architecture.md	25-26,30,33-36	restates	backtest、live/signal_service、連携3社の現行配置。
+docs/architecture.md	27-29,31-32	judgment	liveの将来の入口・設定・追跡/復旧。現行ディレクトリの説明として転記しない。
+docs/architecture.md	37	restates	通常テストの配置はscripts/check_test_layout.pyが強制。
+docs/architecture.md	44	restates	market_dataの型・集計・保存。src/quant_lab/market_data参照。
+docs/architecture.md	45	restates	戦略の入出力はstrategies/entry/base.py、models.py。
+docs/architecture.md	45	mechanical	戦略のSDK/注文/実行系依存禁止を静的import検査へ。
+docs/architecture.md	46	restates	backtestの履歴・約定・集計はsrc/quant_lab/backtest。
+docs/architecture.md	47-48	judgment	liveとintegrationsの境界、未実装の照合・停止・再開の配置判断。
+docs/architecture.md	48	restates	認証・購読・変換の既存部分はintegrations/webull/market_stream.py等。
+docs/architecture.md	50	mechanical	実行系依存・共有型利用はimport境界検査で一部検出可能。
+docs/architecture.md	50-51	judgment	共有すべき責務と粒度、将来の取引状態保存の配置は設計判断。
+docs/architecture.md	52	mechanical	設定YAML・配布コードの配置はパス/パッケージ検査にできる。
+docs/architecture.md	52	judgment	定常運用か開発ツールかの判定。
+docs/architecture.md	56	mechanical	共有シグナル・レンジ・根拠の同値性は両入口の比較試験へ。
+docs/architecture.md	57	judgment	発注なし観測を先に行い、判断時点・入力が一致する処理を共有する順序。
+docs/architecture.md	58	mechanical	CLI、YAML・保存形式・意味の互換性を既存入力による契約試験へ。
+docs/architecture.md	58,60	judgment	段階移行の範囲・担当資料の案内。ナビゲーションを常時指示から外せる。
+docs/backtest-data-quality.md	5-19	restates	仕様 / backtest/cli.py、tests/integration/backtest/test_quality_gate.pyのformal・diagnostic・quality-only
+docs/backtest-data-quality.md	21-23	judgment	手順 / 個人設定のローカルコピーと別worktreeの入力参照
+docs/backtest-data-quality.md	25-46	restates	仕様 / backtest/quality.py・sessions.py・quality_daily.pyの検査と三状態の合成
+docs/backtest-data-quality.md	50-59	restates	仕様 / backtest/config.pyのquality節・tests/backtest/test_quality.py
+docs/backtest-data-quality.md	61-64	judgment	判断 / evidence.jsonの観測・出所・確認者の真偽は人間が判断
+docs/backtest-data-quality.md	66-95	restates	仕様 / backtest/quality.pyのassertion、期待値、ハッシュ、必須属性とfixture
+docs/backtest-data-quality.md	97-106	restates	仕様 / backtest/quality_daily.py・test_quality.pyの日付・集計・hash照合
+docs/backtest-data-quality.md	98	judgment	判断 / 日足参照の独立性評価
+docs/backtest-data-quality.md	106-107	judgment	判断 / 条件不足で価格差や提供範囲の原因は断定できない
+docs/backtest-data-quality.md	109-112	restates	仕様 / backtest/quality_daily.pyの許容差型・既定値・理由と生差分
+docs/backtest-data-quality.md	111-112	judgment	判断 / 許容差の経済的な妥当性と丸め規則の根拠
+docs/backtest-data-quality.md	116-128	restates	仕様 / backtest/runner.py・report.py・品質ゲートの成果物、再現条件
+docs/backtest-data-quality.md	132-177	judgment	実測 / 11/20の照会と日足照合、未知ラベル・未確定条件、暫定ORBの記録
+docs/backtest-data-quality.md	181-184	restates	検証 / tests/integration/backtest/test_orb_timing.pyの確定足と約定時刻
+docs/backtest-data-quality.md	188	judgment	実測 / Issue #37で根拠が未確定だった項目
+docs/backtest-data-quality.md	189-201	restates	検証 / 既存のquality・orb fixture、CI、成果物
+docs/backtest-data-quality.md	203	judgment	実測 / 当時の201件成功
+docs/backtest-data-quality.md	205-208	judgment	手順 / 環境再利用・キャッシュ・実相場をGit外に置く
+docs/backtest-data-quality.md	214-221	restates	履歴 / Gitの対象変更とファイル一覧で再構成できる
+docs/backtest-data-quality.md	222	judgment	実測 / 実データの当時の保存先
+docs/backtest-japanese-mvp.md	3	judgment	目的 / 収益性評価と異なるMVPの目的
+docs/backtest-japanese-mvp.md	3-20	restates	仕様 / market_data/data.py、backtest/engine.pyと配置
+docs/backtest-japanese-mvp.md	24-25	restates	仕様 / backtest/strategy.py・engine.py・broker.pyの次足約定と最終売却
+docs/backtest-japanese-mvp.md	25	judgment	解釈 / 最終売却は研究モデルの仮定
+docs/backtest-japanese-mvp.md	26-43	restates	手順 / READMEとscripts/generate_backtest_parquet.pyのCLI・生成先
+docs/backtest-japanese-mvp.md	45	restates	仕様 / backtest/broker.pyの模擬約定
+docs/backtest-japanese-mvp.md	45	judgment	範囲 / MVP対象外の機能
+docs/backtest-us.md	3-19	restates	手順 / configs/experiments/aapl_orb_30m.yamlとbacktest/cli.pyの入力、CLI例と状態
+docs/backtest-us.md	21-26	restates	仕様 / backtest/config.py・tests/backtest/test_config.pyの型、範囲、既定値
+docs/backtest-us.md	30-42	restates	仕様 / registry.py、戦略Protocol、intraday_engine.py等に実装済み。Exit/Sizingはbacktest配下
+docs/backtest-us.md	44	restates	契約 / tests/integration/backtest/test_orb_timing.py、test_intraday_engine.pyの入力制限
+docs/backtest-us.md	44	mechanical	契約 / 新規戦略の先読み・日跨ぎ状態をfixtureで検出
+docs/backtest-us.md	48-59	restates	仕様 / backtest/sessions.py・tests/backtest/test_sessions.pyのOHLCV、DST、取引日、グリッド
+docs/backtest-us.md	60-61	judgment	解釈 / 実時間で知り得ない除外日の影響
+docs/backtest-us.md	63-64	judgment	実測 / moomooの終了ラベル仮説
+docs/backtest-us.md	64-67	restates	仕様 / 入力列選択・調整・metadata照合はquality.pyとsessions.py
+docs/backtest-us.md	71-76	restates	仕様 / strategies/entry/orb.py、intraday_engine.pyの足と約定順
+docs/backtest-us.md	78-83	restates	仕様 / backtest/strategies/exit、tests/integration/backtest/test_exit.py
+docs/backtest-us.md	85-88	restates	仕様 / execution.py・broker_fees.pyのコスト計算
+docs/backtest-us.md	89-90	judgment	解釈 / 実料金との差、二重計上の判断
+docs/backtest-us.md	92-96	restates	仕様 / backtest/execution.py、metrics.pyのPnL・残高・精度
+docs/backtest-us.md	98-101	judgment	解釈 / OHLCVから観察できない板・到達順・部分約定とモデル範囲
+docs/backtest-us.md	105-120	restates	仕様 / runner.py・metrics.py・report.pyとtests/integration/backtest/test_experiment_e2e.py
+docs/backtest-us.md	122	restates	検証 / 成果物再現性とUUID、実装ハッシュ
+docs/backtest-us.md	122	judgment	手順 / 比較用のコードとロックの保存
+docs/backtest-us.md	126-140	restates	仕様 / exit_comparison.py、configs/comparisonsとtests/integration/backtest/test_exit.pyの比較条件・各決済
+docs/backtest-us.md	142	restates	仕様 / exit_comparison.pyの期間・資金・少数取引警告
+docs/backtest-us.md	142	judgment	判断 / OOS事前固定、日付分割と取引数から証明できないこと
+docs/backtest-us.md	144	restates	仕様 / exit_report.pyの比較出力・分類とコスト控除・月別集計
+docs/development.md	5	mechanical	将来のIssue起動コードで決定的ブランチ名と再利用を実装・試験可能。自動起動はベースライン未実装。
+docs/development.md	11-12	mechanical	人工入力・一時保存・通知/通信遮断はテストハーネスで確認可能。
+docs/development.md	13,15	judgment	実接続とworkflowのスコープ、対象、費用、永続更新の人間の許諾。
+docs/development.md	19,21-30	restates	CIの環境・sync/import/lint/type/layout・全テスト・skip禁止は .github/workflows/ci.yml の実装。ローカルunittest単体はskipを失敗扱いしない。
+docs/development.md	30-32	judgment	未実施理由、手元とCIの区別、ブランチ保護の外部状態確認はマージ判断時の事項。
+docs/development.md	34	mechanical	配布変更時のwheelビルド・隔離install・import・CLIはCIの条件付きsmoke testにできる。
+docs/development.md	34	judgment	既存外部入力を含む列名変更の要否と互換性は契約に応じて判断。
+docs/development.md	38-50	restates	UTC遅延・終値・曖昧始値・FLAT・再現性とカウントは tests/integration/live/test_signal_replay.py のfixtureとassertion。利用者向けには起動コマンドだけで足りる。
+docs/development.md	54-57	judgment	SDK契約・時刻・単位変更の実機検証要否、秘匿、必要条件不足時のDraft・再開条件は実環境含む人の判断。
+docs/development.md	56	mechanical	銘柄・期間・件数・条件の報告欄は機械検査可能。値・秘密・実物確認は人が判断する。
+docs/development.md	61	judgment	マージ時の実機不足・指摘の実質的対応・返信の許可は依頼者とレビュー担当者の判断。
+docs/development.md	61	mechanical	CIとレビュー解決状態はホスト上の必須チェックで制約可能。現在の設定は未調査。
+docs/development.md	65,69-71	judgment	文書配置、簡潔さ、レビューとCIの役割についての編集原則。出典は人間用記録。
+docs/development.md	72	restates	テンプレートの場所・項目は .github/pull_request_template.md そのもの。
+docs/development.md	73-74	mechanical	closing構文・PR本文の必須欄はGitHub上で検査可能。作成手段は著者が選択。
+docs/development.md	76	judgment	外部資料の閲覧日と公開日の区別は来歴。CIでの当時の再確認は不可能。
+docs/development.md	80-84	restates	testsの名前・構成・__init__.py・integration除外は scripts/check_test_layout.py とCIが検査。
+docs/development.md	84	judgment	テストが複数モジュールの結合を実際に検証しているかはテスト内容で判断。
+docs/development.md	86-89	restates	人工OHLCV、YAML・CLI・収益・成果物・再実行・ゼロ取引は tests/integration/backtest/test_experiment_e2e.py とCLIテストが正本。
+docs/development.md	91-105	restates	各行の役割は参照先テストモジュールとfixturesで確認可能。パスの重複リストを削除候補。
+docs/development.md	107	restates	全件discoverはCIで実施。MVP試験の所在は tests/backtest/。
+docs/market-data-store.md	3-9	restates	仕様 / market_data/market_data_store.py、tests/market_data/test_market_data_store.pyのキー・並び順・ペイロード・例外・コミット
+docs/market-data-store.md	5-6	mechanical	契約 / 呼び出し側の同一キー再試行・直列受信は呼び出し側で検証
+docs/market-data-store.md	9	judgment	手順 / 未保存・M3メモリの復旧限界
+docs/market-data-store.md	13-28	judgment	手順 / Macの予約観測、キーチェーン、caffeinate、一時領域、開始・終了確認
+docs/market-data-store.md	28	restates	仕様 / scripts/verify_market_data_store.pyの対象時刻・失敗出力
+docs/market-data-store.md	30	restates	仕様 / 同スクリプトとtests/scripts/test_verify_market_data_store.pyの件数・digest・合否
+docs/market-data-store.md	30	judgment	解釈 / SDK前段欠落は観測不能、実機観測とfixtureの適用範囲
+docs/market-data-store.md	32-36	judgment	手順 / DBの非共有と利用者側の安全な削除
+docs/moomoo-daily.md	7-11	judgment	実測 / 221営業日・CSV/Parquet照合・HTML/PNG確認の観測記録
+docs/moomoo-daily.md	13-23	judgment	実測 / 年別probe実測と調査範囲の限界
+docs/moomoo-daily.md	27-40	judgment	実測 / 過去の権限/依存失敗、当時のテスト数、後日のMac報告
+docs/moomoo-daily.md	44-45	restates	手順 / pyproject.toml、integrations/moomoo/daily.pyの接続先
+docs/moomoo-daily.md	46	judgment	安全 / 設定・認証の保管先と注文禁止
+docs/moomoo-daily.md	48-62	restates	手順 / stock/daily.py・chart.pyのCLIと出力例
+docs/moomoo-daily.md	63-65	restates	仕様 / stock/chart.pyの表示・内包JavaScript
+docs/moomoo-daily.md	67-74	judgment	手順 / PNG描画環境・ブラウザ指定と手動復旧
+docs/moomoo-daily.md	75-76	restates	仕様 / tests/stock/test_chart.py、出力済みHTMLとPNG失敗の区別
+docs/moomoo-daily.md	78-79	judgment	手順 / 環境別uvキャッシュ。重複を統合
+docs/moomoo-daily.md	83-96	restates	仕様 / stock/daily.pyの出力名・型・UTCラベルとtests/stock/test_daily.py
+docs/moomoo-daily.md	97	judgment	解釈 / 日足比較で取引日・調整条件を揃える
+docs/moomoo-daily.md	99-107	restates	仕様 / integrations/moomoo/daily.pyのカレンダー・ページングと品質判定
+docs/moomoo-daily.md	109-111	restates	仕様 / market_data/storage.pyの複数成果物置換・復元
+docs/moomoo-daily.md	112-113	judgment	手順 / 強制終了・並行取得時の限界と運用上の直列化
+docs/moomoo-daily.md	115-119	restates	仕様 / stock/daily.pyのJSON・失敗段階・タイムアウト
+docs/moomoo-daily.md	117	judgment	手順 / 再試行前にOpenDの実エラーを確認
+docs/moomoo-daily.md	123-132	restates	仕様 / stock/daily.pyのサンプル窓・コード・履歴レポート
+docs/moomoo-daily.md	133	judgment	解釈 / 空応答から全履歴の境界は推定できない
+docs/moomoo-daily.md	137-147	restates	検証 / CI・tests/stock/test_chart.py・test_daily.py
+docs/moomoo-daily.md	147	judgment	検証 / 実API・描画の確認範囲
+docs/moomoo-daily.md	149-154	judgment	出典 / ベンダ・描画環境資料への導線
+docs/moomoo-intraday.md	5-18	judgment	実測 / 取得条件・分足件数・ラベル仮説・ブラウザ観測
+docs/moomoo-intraday.md	19-25	restates	仕様 / stock/intraday_chart.py、tests/stock/test_intraday_chart.py
+docs/moomoo-intraday.md	26-27	judgment	手順 / 利用者端末で再生成後に操作して評価
+docs/moomoo-intraday.md	29-30	restates	仕様 / stock/intraday.pyのquality_scopeとbacktest_ready
+docs/moomoo-intraday.md	31	judgment	実測 / 時刻と比較差分は未確認
+docs/moomoo-intraday.md	35-50	judgment	実測 / 日次再集計条件、Yahoo/K_DAY比較実測、出来高差原因未確定
+docs/moomoo-intraday.md	51	restates	仕様 / intraday_chartの生差分保存
+docs/moomoo-intraday.md	52	judgment	解釈 / 提供元の分割・調整条件を検討
+docs/moomoo-intraday.md	56-74	judgment	実測 / 照会窓ごとの取得結果、空応答・移動する履歴境界
+docs/moomoo-intraday.md	78-80	restates	仕様 / backtest/quality.pyのゲート
+docs/moomoo-intraday.md	81-82	judgment	実測 / 1分足集計一致と不明点
+docs/moomoo-intraday.md	86-112	restates	手順 / stock/intraday.py・intraday_chart.pyの各CLIの例
+docs/moomoo-intraday.md	113-120	restates	仕様 / 取得締切・ハッシュ・比較状態、tests/stock/test_intraday*.py
+docs/moomoo-intraday.md	119	judgment	手順 / 再取得後に利用者がHTMLを更新
+docs/moomoo-intraday.md	122-133	restates	手順 / 比較元CSVとエラー報告はstock/intraday_chart.py
+docs/moomoo-intraday.md	135-155	restates	仕様 / stock/intraday*.pyの保存成果物・メタデータ・失敗時出力
+docs/moomoo-intraday.md	157-158	judgment	実測 / 初回の小数出来高検査失敗
+docs/moomoo-intraday.md	159-170	restates	仕様 / 生データ再検証、lock、ファイル識別子とタイムゾーンはstock/intraday.py等
+docs/moomoo-intraday.md	170	judgment	解釈 / ラベル・出来高の意味は提供元の確認が必要
+docs/moomoo-intraday.md	174-184	restates	仕様 / integrations/moomoo/intraday.py、stock/intraday.py、market_data/storage.py
+docs/moomoo-intraday.md	179-182	judgment	解釈 / 欠落の原因を断定せず構造チェックの限界を判断
+docs/moomoo-intraday.md	184	judgment	手順 / 並行実行・電源断の保証外条件
+docs/moomoo-intraday.md	188-202	judgment	出典/運用 / 提供元資料の記載・利用条件調査の限界と保存・共有の承認判断
+docs/moomoo-intraday.md	206-212	restates	検証 / .github/workflows/ci.yml
+docs/moomoo-intraday.md	214	judgment	実測 / 153件成功は過去実行の記録
+docs/moomoo-intraday.md	215-220	restates	検証 / tests/stock/のfixtureとNodeテスト、CIのskip扱い
+docs/moomoo-intraday.md	221-222	judgment	手順 / uvキャッシュ運用とAGENTS.mdの重複
+docs/moomoo-openapi-verification.md	3-38	judgment	実測 / 当時の環境、SDK・接続・検証の段階別結果と再実行結果への参照
+docs/moomoo-openapi-verification.md	42-49	judgment	手順 / Cloudの通信・Mac上の認証と実機観測の適用範囲
+docs/moomoo-openapi-verification.md	55-62	restates	検証 / CI workflow・pyproject.toml
+docs/moomoo-openapi-verification.md	64-66	judgment	手順 / ワークツリーのキャッシュと通信拒否の切り分け
+docs/moomoo-openapi-verification.md	68-75	restates	検証 / pyproject.toml、uv.lock、CIのimport確認と同期
+docs/moomoo-openapi-verification.md	74	judgment	手順 / 実機SDK版を観測記録へ残す
+docs/moomoo-openapi-verification.md	79-99	judgment	手順 / OpenDの配布物選択・起動・対話認証・秘密の非共有。初回手順は実機検証要
+docs/moomoo-openapi-verification.md	103-109	mechanical	契約 / 接続・認証・終了・タイムアウトの区別をSDK mockで検証。直接操作の権限は別途判断
+docs/moomoo-openapi-verification.md	110-127	mechanical	契約 / 過去5営業日、ページング、ET→UTC、6列、グリッド、Parquet読戻しをfixtureで検証。未検証手順の開始ラベル仮定に注意
+docs/moomoo-openapi-verification.md	129-132	judgment	出典 / 時刻・カレンダーの提供元資料
+docs/moomoo-openapi-verification.md	134-136	mechanical	検証 / 取得契約の回帰対象はtests/stock/test_daily.py・test_intraday.py
+docs/moomoo-openapi-verification.md	136	judgment	実測 / mockと実取得の証跡を区別
+docs/moomoo-openapi-verification.md	140-147	judgment	運用 / SDK/Skill/MCPの選択、OHLCVの由来と照会規模
+docs/moomoo-openapi-verification.md	151-156	judgment	手順 / ローカル設定・Cloudからの接続不可・秘密の扱い
+docs/moomoo-openapi-verification.md	160-164	judgment	安全 / MCPスコープ、SDKへの適用範囲、注文禁止、Git公開・実データ照合の判断
+docs/moomoo-openapi-verification.md	166-172	judgment	出典 / 提供元とCodexの運用資料
+docs/webull-openapi-design.md	3	judgment	本番Webull内で完結する方針、ORBの基準市場。Issue #45の設計意図。
+docs/webull-openapi-design.md	7	judgment	本番確認日と外部サービスの申請義務。運用資料の実測/出典。
+docs/webull-openapi-design.md	11-15	judgment	認証期限・注文種別・価格/回数・環境/相場権限は外部契約と未検証点。ローカル試験で立証不可。
+docs/webull-openapi-design.md	17,19	judgment	公式案内の機能と一端末制限。運用参照用。
+docs/webull-openapi-design.md	21	judgment	HTTP仕様と実際のSDKの時刻形式の差。外部観察の記録。
+docs/webull-openapi-design.md	25,27	judgment	購読承認・期限・環境/手段の過去記録。個別条件を指示にしない。
+docs/webull-openapi-design.md	29-33	judgment	本番履歴/口座の成功、二段階認証・再利用、UATの応答と同一性未確認。実測保存。
+docs/webull-openapi-design.md	35,39-44	judgment	残高型・空リスト3種と非空/約定等の未確認範囲。履歴記録。
+docs/webull-openapi-design.md	46,48	judgment	他プロバイダーとの比較結果、UAT照会と認証モードの実測。
+docs/webull-openapi-design.md	50,52-55	judgment	実権限・環境確認、注文を伴わない比較の操作手順と観測条件。
+docs/webull-openapi-design.md	53-55	mechanical	エラーと空の区別・取引時間・調整等の一致は人工入力で比較試験可能。実市場の一致は別。
+docs/webull-openapi-design.md	57,59,61	judgment	通常/短縮日の部分観測、観測後更新・訂正・MQTT未確認。外挿しない。
+docs/webull-openapi-design.md	63	judgment	個人情報の判別、B2への移行判断。
+docs/webull-openapi-design.md	63	mechanical	既知の秘密/生成データパスをコミットチェック可能。
+docs/webull-openapi-design.md	69-72	restates	M2/M3・signal_service・risk_check・order_intentが実装済み部分の正本。
+docs/webull-openapi-design.md	72-74	mechanical	本番約定状態・口座照合・異常通知は将来のモック契約試験。
+docs/webull-openapi-design.md	76	mechanical	環境分離/無効既定、スナップショット照合と有効化は将来の否定系試験。
+docs/webull-openapi-design.md	76	judgment	本番移行の明示承認。
+docs/webull-openapi-design.md	80-86,88-99	restates	P1–P5のオフライン処理、競合・ロック期間・順序はtests/live/orders/test_order_dispatch.py。
+docs/webull-openapi-design.md	87,101	mechanical	C2のスナップショット契約と実データ連携は未実装。将来の契約試験。
+docs/webull-openapi-design.md	101	restates	注入済み余力・反映キーによる控除/見送りはorder_dispatchと同名テスト。
+docs/webull-openapi-design.md	105-118	restates	模擬送信の保存・送信中・受付/結果不明/拒否はorder_intentとorder_submission。
+docs/webull-openapi-design.md	119-128	mechanical	将来のWebull照合・部分約定・取消の状態遷移を列挙試験にする。
+docs/webull-openapi-design.md	131	restates	決定的なキー、送信前永続化、再送禁止はorder_intentと同名テスト。
+docs/webull-openapi-design.md	131	mechanical	結果不明をWebullと照合、未検出時停止、一部約定数量は将来の復旧試験。
+docs/webull-openapi-design.md	133-137,140-142	restates	SQLiteの要求ID・結果未記録/unknown・再開用取得はtests/live/orders/test_order_submission.pyとtest_order_intent.py。
+docs/webull-openapi-design.md	138,142	mechanical	Webull側注文IDと照合は将来実装の契約。mock IDはローカル専用。
+docs/webull-openapi-design.md	144,146	mechanical	欠損/切断・停止継続、明示解除、照合・遡及禁止・取消/決済分離は将来の運用統合試験へ。
+docs/webull-openapi-design.md	146	judgment	解除の最終判断は運用者。
+docs/webull-openapi-design.md	150-157,160-163	restates	コールバック、TICK購読、時刻・価格・数量の型はintegrations/webull/market_stream.py。
+docs/webull-openapi-design.md	158	judgment	日本向け配信の外部出典。
+docs/webull-openapi-design.md	164	restates	最新実装はfive_minute_barsでBarを生成。「後続」は現状とずれる。
+docs/webull-openapi-design.md	166-171	restates	状態の更新・30秒・単調時計・切断はtests/integrations/webull/test_market_stream.py。
+docs/webull-openapi-design.md	170-172	judgment	無受信と市場の完全性の違い、SDK内部エラー処理は外部契約。
+docs/webull-openapi-design.md	174-176	restates	Python・SDK・暗号依存のバージョンはpyproject.toml/uv.lock。
+docs/webull-openapi-design.md	176-179	judgment	Python版選定の背景、SDK型・本番Tick形式の確認記録。
+docs/webull-openapi-design.md	180-182	restates	時刻変換はmarket_stream.py。秒の不一致の実測理由は別途保存。
+docs/webull-openapi-design.md	181,184-186	judgment	手動188件・正常切断、日跨ぎ/数量単位の未検証記録。
+docs/webull-openapi-design.md	192-198	restates	半開区間・終値時刻除外・XNYS・夏冬/短縮日・休場はtests/market_data/test_five_minute_bars.py。
+docs/webull-openapi-design.md	202-205	restates	5秒猶予と境界、未発行保留・発行後不改訂はfive_minute_bars。
+docs/webull-openapi-design.md	207-210	restates	途中開始・途絶・未受信・同秒の曖昧さ・ゼロ埋め禁止は同名テスト。
+docs/webull-openapi-design.md	212-213,217-218	restates	履歴の注入・受理/保留・出所と人工入力試験はfive_minute_barsと同名テスト。
+docs/webull-openapi-design.md	219-227	judgment	実取引件数・受理数・保留・約5.5秒後の一致等の実測記録。
+docs/webull-openapi-design.md	228-230	judgment	本番履歴補完前の保証、訂正・単位・対象範囲に関する外部確認。
+docs/webull-openapi-design.md	234-236	restates	1銘柄1立会・2時計の役割はFiveMinuteBars型と試験。
+docs/webull-openapi-design.md	238-240	restates	起点と到着順の投入はM2/M3統合試験・観測用スクリプト。
+docs/webull-openapi-design.md	241-242	mechanical	履歴取得で受信を止めない呼出し側の将来の並行処理試験。
+docs/webull-openapi-design.md	243-246	restates	切断通知と確定の順序・一回のみの結果はfive_minute_barsと検証スクリプト。
+docs/webull-openapi-design.md	250-254,257-260	restates	遅着・始終値曖昧・全件集計・受信途絶/切断保留はfive_minute_barsと同名テスト。
+docs/webull-openapi-design.md	251	mechanical	発行後の遅着監視は呼出し側の観測テストへ。
+docs/webull-openapi-design.md	254-256,259	judgment	公開Tickの識別子不足・無通知欠落・切断時刻不明という外部観測限界。
+docs/webull-openapi-design.md	264-267	mechanical	実履歴プロバイダーの正規化と品質保証は将来の契約試験と実測が必要。
+docs/webull-openapi-design.md	264,269-272	restates	HistoryProviderの型、OHLCV検証、source・空/例外はfive_minute_barsと同名テスト。
+docs/webull-openapi-design.md	272-273	mechanical	過去補完を遡及注文しない将来の運用結合試験。
+docs/webull-openapi-design.md	277-281	restates	評価入口・FLAT/LONG・ORB呼び出しはlive/signal_service.py。
+docs/webull-openapi-design.md	283-287	restates	鮮度区間・max_age・猶予後の経過はtests/live/test_signal_service.py。
+docs/webull-openapi-design.md	289-296	restates	未確定/未来/期限切れ、出所・履歴と順序はsignal_serviceと同名テスト。
+docs/webull-openapi-design.md	297-304	restates	結果・再現性・SHA入力/除外はsignal_serviceと同名テスト。候補生成は既にorder_candidate.pyに存在。
+docs/webull-openapi-design.md	304	mechanical	本番判定記録の永続化は将来の再読み込み試験へ。
+docs/webull-openapi-design.md	308-312	restates	1区間、カレンダー・終値猶予、再判定はscripts/verify_signal_service.py。
+docs/webull-openapi-design.md	314-315	judgment	本番でのアプリ承認・Mac実行は操作手順。
+docs/webull-openapi-design.md	314-319	restates	人工FLAT・メモリ内・補完無効・件数・終了条件/保留はverify_signal_serviceと同名テスト。
+docs/webull-trading-functions.md	5	restates	M1 市場登録はintegrations/webull/market_subscription.py。再登録は同名テスト参照。
+docs/webull-trading-functions.md	6	restates	M2 正規化・途絶・切断はintegrations/webull/market_stream.py。
+docs/webull-trading-functions.md	7	restates	M3 集計/補完契約はmarket_data/five_minute_bars.py。実API補完は別。
+docs/webull-trading-functions.md	8	restates	M4 記録/補完元はmarket_data/market_data_store.py。
+docs/webull-trading-functions.md	9	restates	M5 シグナル記録はlive/signal_service.py。
+docs/webull-trading-functions.md	10	restates	P1 候補はlive/orders/order_candidate.py。
+docs/webull-trading-functions.md	11	restates	P5 余力直列化はlive/orders/order_dispatch.py。
+docs/webull-trading-functions.md	12	restates	P2 リスク判定はlive/orders/risk_check.py。
+docs/webull-trading-functions.md	13	restates	P3 永続化と初回送信はlive/orders/order_intent.py。
+docs/webull-trading-functions.md	14	restates	P4 オフライン送信・結果不明はlive/orders/order_submission.py。
+docs/webull-trading-functions.md	14	mechanical	P4から本番C1への接続は将来契約。現行モック送信と区別。
+docs/webull-trading-functions.md	15	mechanical	A1 将来の購読・切断・再接続/照合を模擬イベント試験へ。
+docs/webull-trading-functions.md	16	mechanical	A2 将来の注文状態遷移と不明時の再送禁止を遷移試験へ。
+docs/webull-trading-functions.md	17	mechanical	A3 将来の部分約定と重複イベントの一回反映を試験へ。
+docs/webull-trading-functions.md	18	mechanical	C1 将来の環境分離・呼出し応答・C1/A1の分離を型/モック契約へ。
+docs/webull-trading-functions.md	19	mechanical	C2 将来の口座・ローカル照合結果をスナップショット契約へ。
+docs/webull-trading-functions.md	20	mechanical	C3 将来の重複排除と建玉更新の原子性を障害復旧試験へ。
+docs/webull-trading-functions.md	21	mechanical	O1 将来の起動時刻判定をXNYS休場・短縮日で試験。
+docs/webull-trading-functions.md	22	mechanical	O2 将来の永続停止を再起動試験へ。
+docs/webull-trading-functions.md	23	mechanical	O3 将来の配信・API・照合異常検出を障害試験へ。
+docs/webull-trading-functions.md	24	mechanical	O4 通知内容・送信条件をモック試験へ。
+docs/webull-trading-functions.md	25	mechanical	O5 二種の承認と設定の組合せを否定系試験へ。
+docs/webull-trading-functions.md	25	judgment	本番移行・戦略採用の承認そのものは運用者判断。
+docs/webull-trading-functions.md	26	mechanical	O6 将来の復旧条件・明示解除・遡及禁止を再起動試験へ。
+docs/webull-trading-functions.md	27	mechanical	O7 将来の停止中の照合・取消と決済の独立性を試験へ。
+docs/webull-trading-functions.md	28	mechanical	O8 将来の開始/終了・購読・確定足の一回配送・停止中照合を統合試験へ。

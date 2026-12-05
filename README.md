@@ -72,7 +72,7 @@ uv run python -m quant_lab.backtest --config configs/experiments/aapl_orb_30m.ya
 - [5分足の品質判定](docs/backtest-data-quality.md): 品質検査と ready 判定の根拠
 - [moomooの日足取得](docs/moomoo-daily.md) / [米国株5分足取得](docs/moomoo-intraday.md)
 - [moomoo OpenAPI動作確認](docs/moomoo-openapi-verification.md): 動作確認の記録と利用方針
-- [開発・検証ガイド](docs/development.md): CIとローカル検証、テスト構成、レビューとマージ判断
+- [開発・検証ガイド](docs/development.md): CIとローカル検証、レビューとマージ判断
 - [エージェントIssueライフサイクル](docs/agent-issue-lifecycle.md): Issue駆動の自律開発の状態遷移と排他仕様
 - [Webull OpenAPIの設計整理](docs/webull-openapi-design.md)
 
@@ -82,11 +82,8 @@ uv run python -m quant_lab.backtest --config configs/experiments/aapl_orb_30m.ya
 - グラフの期間切替を含む開発テストには Node.js 24 が必要です
 
 ```bash
-uv sync --locked
-uv run python -m unittest discover -v
+scripts/check.sh
 ```
-
-CI（GitHub Actions）は main への push・PR・手動実行で ruff、mypy、全単体テストを実行します。判定条件は [開発・検証ガイド](docs/development.md#ciとローカル検証) を参照してください。
 
 ## 注意
 
