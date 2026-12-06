@@ -131,23 +131,23 @@ body {
 <section class="panel pre"><h3>注文処理機能 › 発注前処理・送信</h3>
 <div class="tiles"><div class="tile"><strong>注文候補の作成</strong><small>売買シグナルを数量・注文種別・価格条件付きの候補に変換</small></div>
 <div class="tile"><strong>口座ごとの買付余力の二重使用防止</strong><small>先行注文に確保した資金を反映してから次の候補を判定</small></div>
-<div class="tile"><strong>発注前リスク判定</strong><small>買付余力・資金拘束・建玉・損失上限を確認</small></div>
+<div class="tile"><strong>発注前リスク判定</strong><small>買付余力、資金拘束、保有株・建玉、損失上限を確認</small></div>
 <div class="tile"><strong>発注意図の保存・重複送信防止</strong><small>注文内容と送信中の状態を保存し二重送信を防止</small></div>
 <div class="tile send"><strong>発注送信</strong><small>許可・保存済みの注文をTrading APIへ送信</small></div></div>
 <p class="caption">発注前後で使う共通機能</p>
-<div class="tiles"><div class="tile shared"><strong>Webullへの発注・取消／注文・口座情報の取得</strong><small>発注・取消を実行し、注文状態や残高・建玉を取得</small></div>
-<div class="tile shared"><strong>口座照合</strong><small>Webullと内部の注文・約定・建玉・残高を突き合わせ</small></div>
+<div class="tiles"><div class="tile shared"><strong>Webullへの発注・取消／注文・口座情報の取得</strong><small>発注・取消を実行し、注文状態や残高、保有株・建玉を取得</small></div>
+<div class="tile shared"><strong>口座照合</strong><small>Webullと内部の注文、約定、保有株・建玉、残高を突き合わせ</small></div>
 <div class="tile shared"><strong>取引状態保存</strong><small>注文内容と送信中の状態を発注前に保存</small></div></div>
 </section>
 <div class="wire post-wire"><span>← 取引イベント購読・必要時の照会や取消</span><span class="line" aria-hidden="true"></span><span>→ 注文・約定通知、照会や取消の応答</span></div>
 <section class="panel post"><h3>注文処理機能 › 発注後処理</h3>
 <div class="tiles"><div class="tile"><strong>取引イベントの購読・再接続</strong><small>注文・約定通知を購読し、切断時に再接続</small></div>
 <div class="tile"><strong>注文状態の追跡</strong><small>受付・約定・取消などの状態を追跡し、不明時に照会</small></div>
-<div class="tile"><strong>約定反映</strong><small>受け取った約定を重複なく内部建玉に反映</small></div></div>
+<div class="tile"><strong>約定反映</strong><small>受け取った約定を重複なく内部の保有株・建玉に反映</small></div></div>
 <p class="caption">発注前後で使う共通機能</p>
-<div class="tiles"><div class="tile shared"><strong>Webullへの発注・取消／注文・口座情報の取得</strong><small>発注・取消を実行し、注文状態や残高・建玉を取得</small></div>
-<div class="tile shared"><strong>口座照合</strong><small>Webullと内部の注文・約定・建玉・残高を突き合わせ</small></div>
-<div class="tile shared"><strong>取引状態保存</strong><small>注文状態・約定・建玉の更新を同じ保存先に記録</small></div></div>
+<div class="tiles"><div class="tile shared"><strong>Webullへの発注・取消／注文・口座情報の取得</strong><small>発注・取消を実行し、注文状態や残高、保有株・建玉を取得</small></div>
+<div class="tile shared"><strong>口座照合</strong><small>Webullと内部の注文、約定、保有株・建玉、残高を突き合わせ</small></div>
+<div class="tile shared"><strong>取引状態保存</strong><small>注文状態、約定、保有株・建玉の更新を同じ保存先に記録</small></div></div>
 </section>
 <section class="panel ops"><h3>運用機能</h3>
 <div class="tiles"><div class="tile"><strong>ライブ処理の実行制御</strong><small>稼働の開始・終了に合わせて配信を起動・終了し、確定足を戦略判定に渡す</small></div>
