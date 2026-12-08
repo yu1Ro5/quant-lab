@@ -49,6 +49,71 @@ uv run --locked python -m unittest -v tests.integration.live.test_signal_replay
 | 終値102 | 32／32 | 2 | 2／0 | 終値がレンジ高値と同じなので `no_signal` |
 | 始値の約定秒に異なる価格を追加 | 33／33 | 1 | 1／0 | M3は `ambiguous_open`。M5は戦略を呼ばず `pending` を返す |
 
+## Webullの相場参照と観測の検証
+
+相場参照・発注なしの観測の変更では、対象SHAの自動テスト、必須CI、レビューを揃えて通常のマージを判断します。立会中の実配信確認はライブ有効化と運用条件の変更時に実施します。
+
+- 固定時計と模擬SDKで、配信から足の確定・履歴補完・戦略判定まで再生します。変更に応じて応答遅延、受信継続、再試行、期限切れ、入力の棄却、重複判定を確認します。
+- HTTPの照会条件や応答変換を変更した場合は、契約に沿う人工応答で確認します。既存の読み取り権限と対象データが利用できる場合は、過去の立会日の履歴APIも時間外に確認します。実応答で確認した項目と未確認の項目を記録します。
+- 再生や時間外確認でデータ品質・互換性の問題が判明した場合は、修正と再検証までマージを保留します。立会中にしか測れない応答遅延、配信の挙動、引け後値との一致は、ライブ有効化の判断材料として記録します。
+
+### AAPLの履歴補完とORBをMacで照合する
+
+同じコミットの `scripts.verify_webull_history_orb` で観測と照合を行います。
+接続先は日本向け本番の相場HTTP `api.webull.co.jp` と相場配信
+`data-api.webull.co.jp:8883`（TLS）です。既存のキーチェーン認証を使います。
+AAPLの米国通常取引のみを購読し、寄り付き30分の6本と最初の突破候補1本を観測します。
+建玉は人工の `FLAT` です。注文、口座照会、通知はありません。
+履歴は観測中最大140回（1足につき最大20回）、引け後の照合は7本を1回で取得します。
+
+1. リポジトリのルートで依存を同期し、検証対象のコミットと米国東部の立会日を指定します。
+   T3 worktreeでは、各シェルで先に `export UV_CACHE_DIR="$PWD/.uv-cache"` を実行します。
+
+   ```bash
+   uv sync --locked --python 3.14
+   git rev-parse HEAD
+   session_day=2026-12-04 # 実際に観測する米国東部の立会日に置き換える
+   umask 077
+   run_dir=$(mktemp -d "${TMPDIR:-/tmp}/quant-lab-orb.XXXXXX")
+   git rev-parse HEAD > "$run_dir/sha"
+   ```
+
+2. 寄り付き前15分以内に起動し、寄り付きまでに認証と購読を済ませます。
+   Webullアプリに承認が表示された場合は手元で承認します。登録が成立すると
+   `REGISTERED AAPL RTH` が出ます。最長で寄り付き40分後まで観測します。
+
+   ```bash
+   uv run --locked python -m scripts.verify_webull_history_orb observe \
+     "$session_day" "$run_dir/observation.json"
+   ```
+
+3. 引け30分後以降に、同じシェルで照合します。途中でシェルを閉じる場合は
+   `run_dir` と `session_day` を控えておきます。比較する値は銘柄とUTC区間が
+   一致するRTHの未調整M5のOHLCVです。
+
+   ```bash
+   test "$(git rev-parse HEAD)" = "$(cat "$run_dir/sha")" &&
+     uv run --locked python -m scripts.verify_webull_history_orb compare \
+       "$session_day" "$run_dir/observation.json"
+   ```
+
+終了コード0は、実配信の受信、1本以上の履歴補完、7本すべてのORB評価を確認した状態です。
+照合では7本すべての `PASS ohlcv_match` も必要です。`no_signal` は評価成功に含まれます。
+終了コード2の `UNCONFIRMED` は、全足が配信で確定して補完を観測できなかった場合や、
+足の欠損・期限切れなどで確認条件が揃わなかった場合です。終了コード1の `FAIL` は、
+接続失敗、棄却した履歴応答、OHLCVの不一致などです。区間別表示と
+`observation.json` の `source`、`http_received_at`、`issues`、`skip_reason` を確認します。
+JSONは手元の一時ディレクトリに保存し、Gitへ追加しません。
+
+中止するには端末で `Ctrl-C` を押します。終了コードは130です。購読の接続を閉じ、
+処理中のHTTPがある場合はSDKのタイムアウトまで終了を待つことがあります。
+照合を終えたら、今回の出力ファイルと一時ディレクトリを削除します。
+
+```bash
+rm -f "$run_dir/observation.json" "$run_dir/sha"
+rmdir "$run_dir"
+```
+
 ## OpenD関連PRの実機確認と保留条件
 
 - SDK/OpenD呼び出し、引数、ページング、取引セッション指定、応答の変換、時刻・価格調整・出来高単位の解釈を変更した場合は、Macの既存OpenDで実機確認する。
