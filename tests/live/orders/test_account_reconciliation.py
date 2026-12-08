@@ -21,6 +21,7 @@ from quant_lab.live.orders.account_reconciliation import (
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import (
     OrderIntentKey,
+    SubmissionOutcome,
     SubmissionRecord,
     SubmissionRequest,
 )
@@ -122,6 +123,29 @@ class TestOpenOrderReconciliation(unittest.TestCase):
         self.assertEqual(comparison.status, ReconciliationStatus.MISMATCH)
         self.assertEqual(comparison.differing_fields, comparison.compared_fields)
         self.assertEqual(len(comparison.differing_fields), 4)
+
+    def test_rejected_submission_with_matching_open_order_is_a_mismatch(self) -> None:
+        rejected = replace(INTERNAL, outcome=SubmissionOutcome.REJECTED)
+        result = reconcile(internal=(rejected,))
+        self.assertEqual(result.status, ReconciliationStatus.MISMATCH)
+        reason = ReconciliationReason.REJECTED_SUBMISSION_IS_OPEN
+        self.assertEqual(result.reasons, (reason,))
+        (comparison,) = result.orders
+        self.assertEqual(comparison.status, ReconciliationStatus.MISMATCH)
+        self.assertEqual(comparison.reason, reason)
+        self.assertEqual(comparison.internal, rejected)
+        self.assertEqual(comparison.external, EXTERNAL)
+        self.assertEqual(comparison.differing_fields, ())
+        self.assertIn(OrderField.STATUS, comparison.unverified_fields)
+
+    def test_rejected_submission_without_open_order_is_indeterminate(self) -> None:
+        rejected = replace(INTERNAL, outcome=SubmissionOutcome.REJECTED)
+        result = reconcile(with_orders(), (rejected,))
+        self.assertEqual(result.status, ReconciliationStatus.INDETERMINATE)
+        (comparison,) = result.orders
+        self.assertEqual(comparison.reason, ReconciliationReason.NOT_IN_OPEN_ORDERS)
+        self.assertEqual(comparison.internal, rejected)
+        self.assertIsNone(comparison.external)
 
     def test_limit_price_missing_is_indeterminate(self) -> None:
         result = reconcile(with_orders(replace(EXTERNAL, limit_price=None)))

@@ -13,7 +13,7 @@ from quant_lab.integrations.webull.account_reader import (
     WebullEnvironment,
 )
 
-from .order_intent import OrderIntentKey, SubmissionRecord
+from .order_intent import OrderIntentKey, SubmissionOutcome, SubmissionRecord
 
 
 class ReconciliationStatus(StrEnum):
@@ -33,6 +33,7 @@ class ReconciliationReason(StrEnum):
     UNSUPPORTED_ORDER_GROUP = "unsupported_order_group"
     NOT_IN_OPEN_ORDERS = "not_in_open_orders"
     NO_INTERNAL_LINK = "no_internal_link"
+    REJECTED_SUBMISSION_IS_OPEN = "rejected_submission_is_open"
     ORDER_TERMS_DIFFER = "order_terms_differ"
     LIMIT_PRICE_UNAVAILABLE = "limit_price_unavailable"
 
@@ -82,9 +83,11 @@ def reconcile_open_orders(
     The caller supplies the known Webull client order ID for each local order
     key and passes the C1 error or None if there is no complete AccountRead.
     Local request IDs and group IDs are outside the order ID mapping.
-    A match covers the compared order terms only. Absence from the list does
-    not establish a submission or lifecycle state. Buying power, reservation
-    coverage, positions and executions are outside this comparison.
+    A scope mismatch returns reasons without per-order comparisons. For a
+    unique pair, an explicitly rejected submission conflicts with open-list
+    membership. A match covers only the compared terms. Absence from the list
+    does not establish a submission or lifecycle state. Buying power,
+    reservation coverage, positions and executions are outside this comparison.
     """
     if not isinstance(account_read, AccountRead):
         return OpenOrderReconciliation(
@@ -215,7 +218,10 @@ def _compare_terms(record: SubmissionRecord, order: OpenOrder) -> OrderCompariso
         terms[OrderField.LIMIT_PRICE] = candidate.limit_price == order.limit_price
 
     differing = tuple(field for field, equal in terms.items() if not equal)
-    if differing:
+    if record.outcome is SubmissionOutcome.REJECTED:
+        status = ReconciliationStatus.MISMATCH
+        reason = ReconciliationReason.REJECTED_SUBMISSION_IS_OPEN
+    elif differing:
         status = ReconciliationStatus.MISMATCH
         reason = ReconciliationReason.ORDER_TERMS_DIFFER
     elif candidate.limit_price is not None and order.limit_price is None:
