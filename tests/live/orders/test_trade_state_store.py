@@ -1,3 +1,4 @@
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
@@ -21,6 +22,7 @@ from quant_lab.live.orders.trade_state_store import (
     ClientOrderIdConflict,
     TradeStateStore,
 )
+from tests.live.orders.test_order_intent import deny_commit
 
 SCOPE = {"environment": "uat", "account_id": "test-account"}
 KEY = OrderIntentKey("uat", "test-account", "signal-1")
@@ -65,6 +67,23 @@ class TradeStateStoreTests(TestCase):
                 store.client_order_ids(**SCOPE),
                 {KEY: "client-1", OTHER_KEY: "Client-1"},
             )
+
+    def test_failed_mapping_commit_rolls_back_and_allows_retry(self) -> None:
+        with closing(TradeStateStore(self.path)) as store:
+            start_submission(store, KEY, REQUEST.request_id)
+            store._db.set_authorizer(deny_commit)
+            with self.assertRaises(sqlite3.DatabaseError) as error:
+                store.record_client_order_id(KEY, client_order_id="client-1")
+            self.assertEqual(error.exception.sqlite_errorcode, sqlite3.SQLITE_AUTH)
+            self.assertEqual(store.client_order_ids(**SCOPE), {})
+
+        with closing(TradeStateStore(self.path)) as reopened:
+            self.assertEqual(reopened.client_order_ids(**SCOPE), {})
+            self.assertEqual(reopened.get_submission(KEY), SubmissionRecord(REQUEST, None))
+            reopened.record_client_order_id(KEY, client_order_id="client-1")
+
+        with closing(TradeStateStore(self.path)) as reopened:
+            self.assertEqual(reopened.client_order_ids(**SCOPE), {KEY: "client-1"})
 
     def test_requires_a_submission_record_and_an_unpadded_id(self) -> None:
         with closing(TradeStateStore(self.path)) as store:
