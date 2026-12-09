@@ -1,9 +1,16 @@
-"""Persist Webull client order IDs and current states for local submissions."""
+"""Persist Webull order IDs, current states, and fills for local submissions."""
 
 import sqlite3
+from decimal import Decimal
 from pathlib import Path
 
-from .order_intent import OrderIntentKey, OrderIntentStore
+from .fill_application import (
+    BuyFill,
+    FillConflict,
+    FillNotification,
+    validate_new_buy_fill,
+)
+from .order_intent import OrderIntentKey, OrderIntentStore, SubmissionRecord
 from .order_state import OrderState, OrderStatus, validate_order_state_transition
 
 
@@ -12,7 +19,7 @@ class ClientOrderIdConflict(ValueError):
 
 
 class TradeStateStore(OrderIntentStore):
-    """Extend the order-intent database with Webull order IDs and states."""
+    """Extend the order-intent database with Webull order IDs, states, and fills."""
 
     def __init__(self, path: Path):
         super().__init__(path)
@@ -41,6 +48,22 @@ class TradeStateStore(OrderIntentStore):
                     FOREIGN KEY (environment, account_id, signal_id)
                         REFERENCES webull_client_order_ids (environment, account_id, signal_id)
                 )
+            """)
+            self._db.execute("""
+                CREATE TABLE IF NOT EXISTS buy_fills (
+                    execution_id TEXT NOT NULL PRIMARY KEY,
+                    environment TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    signal_id TEXT NOT NULL,
+                    quantity TEXT NOT NULL,
+                    price TEXT NOT NULL,
+                    FOREIGN KEY (environment, account_id, signal_id)
+                        REFERENCES webull_client_order_ids (environment, account_id, signal_id)
+                )
+            """)
+            self._db.execute("""
+                CREATE INDEX IF NOT EXISTS buy_fills_order
+                ON buy_fills (environment, account_id, signal_id)
             """)
         except sqlite3.Error:
             self.close()
@@ -137,20 +160,10 @@ class TradeStateStore(OrderIntentStore):
         """
         proposed = OrderState(status, filled_quantity)
         with self._write_transaction():
-            mapping = self._db.execute(
-                """
-                SELECT signal_id FROM webull_client_order_ids
-                WHERE environment = ? AND account_id = ? AND client_order_id = ?
-                """,
-                (environment, account_id, client_order_id),
-            ).fetchone()
-            if mapping is None:
-                raise KeyError("Webull client order ID is not mapped in this scope")
-            key = OrderIntentKey(environment, account_id, mapping[0])
-            submission = self.get_submission(key)
-            if submission is None:
-                raise KeyError("submission record is missing")
-
+            submission = self._mapped_submission(
+                environment, account_id, client_order_id
+            )
+            key = submission.request.key
             current = self.get_order_state(key)
             validate_order_state_transition(
                 current, proposed, order_quantity=submission.request.candidate.quantity
@@ -168,3 +181,100 @@ class TradeStateStore(OrderIntentStore):
                     (*key, status, str(filled_quantity)),
                 )
         return proposed
+
+    def apply_fill(self, notification: FillNotification) -> None:
+        """Record an individual buy fill for an explicitly mapped submission.
+
+        Synthetic execution IDs are unique within the database. An exact
+        replay succeeds without writing. Raise KeyError for an unknown order
+        or FillConflict if an execution ID is reused with different terms.
+        """
+        fill = notification.fill
+        with self._write_transaction():
+            submission = self._mapped_submission(
+                notification.environment,
+                notification.account_id,
+                notification.client_order_id,
+            )
+            key = submission.request.key
+            existing = self._db.execute(
+                """
+                SELECT environment, account_id, signal_id, quantity, price
+                FROM buy_fills WHERE execution_id = ?
+                """,
+                (fill.execution_id,),
+            ).fetchone()
+            if existing is not None:
+                environment, account_id, signal_id, quantity, price = existing
+                if (
+                    key != OrderIntentKey(environment, account_id, signal_id)
+                    or fill.quantity != int(quantity)
+                    or fill.price != Decimal(price)
+                ):
+                    raise FillConflict(
+                        "execution ID already identifies a different fill"
+                    )
+                return
+
+            validate_new_buy_fill(
+                fill,
+                submission=submission,
+                recorded_quantity=sum(saved.quantity for saved in self.get_fills(key)),
+            )
+            self._db.execute(
+                """
+                INSERT INTO buy_fills (execution_id, environment, account_id, signal_id, quantity, price)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (fill.execution_id, *key, str(fill.quantity), str(fill.price)),
+            )
+
+    def get_fills(self, key: OrderIntentKey) -> tuple[BuyFill, ...]:
+        """Read committed individual fills for one order, ordered by execution ID."""
+        rows = self._db.execute(
+            """
+            SELECT execution_id, quantity, price FROM buy_fills
+            WHERE environment = ? AND account_id = ? AND signal_id = ?
+            ORDER BY execution_id
+            """,
+            key,
+        )
+        return tuple(
+            BuyFill(execution_id, int(quantity), Decimal(price))
+            for execution_id, quantity, price in rows
+        )
+
+    def get_position_quantity(
+        self, *, environment: str, account_id: str, symbol: str
+    ) -> int:
+        """Rebuild internal holdings from saved buys using the submitted symbols."""
+        rows = self._db.execute(
+            """
+            SELECT fill.quantity
+            FROM buy_fills AS fill JOIN order_intents AS intent
+                USING (environment, account_id, signal_id)
+            WHERE fill.environment = ? AND fill.account_id = ? AND intent.symbol = ?
+            """,
+            (environment, account_id, symbol),
+        )
+        # Quantities are stored as text to preserve integers beyond SQLite's range.
+        return sum(int(quantity) for (quantity,) in rows)
+
+    def _mapped_submission(
+        self, environment: str, account_id: str, client_order_id: str
+    ) -> SubmissionRecord:
+        row = self._db.execute(
+            """
+            SELECT signal_id FROM webull_client_order_ids
+            WHERE environment = ? AND account_id = ? AND client_order_id = ?
+            """,
+            (environment, account_id, client_order_id),
+        ).fetchone()
+        if row is None:
+            raise KeyError("Webull client order ID is not mapped in this scope")
+        submission = self.get_submission(
+            OrderIntentKey(environment, account_id, row[0])
+        )
+        if submission is None:
+            raise KeyError("submission record is missing")
+        return submission
