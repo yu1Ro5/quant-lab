@@ -20,7 +20,7 @@ _ENDPOINTS = {
     WebullEnvironment.UAT: "jp-openapi-alb.uat.webullbroker.com",
     WebullEnvironment.PRODUCTION: "api.webull.co.jp",
 }
-Section = Literal["balance", "positions", "open_orders"]
+Section = Literal["balance", "positions", "open_orders", "order_detail"]
 Reason = Literal[
     "transport",
     "permission",
@@ -61,6 +61,8 @@ class _AccountAPI(Protocol):
 
 
 class _OrderAPI(Protocol):
+    def get_order_detail(self, account_id: str, client_order_id: str) -> _Response: ...
+
     def list_order_open(
         self, account_id: str, pagination_key: str | None = None
     ) -> _Response: ...
@@ -192,6 +194,35 @@ class WebullAccountReader:
         return AccountRead(
             self._environment, account_id, balance_result, position_results, orders
         )
+
+    def read_order_detail(self, client_order_id: str) -> OpenOrder:
+        """Read a known broker client ID for a single, non-combination order.
+
+        Missing or mismatched results leave the submission unresolved. The
+        caller must use a broker client ID, never an offline request ID.
+        """
+        section: Section = "order_detail"
+        client_order_id = _text(client_order_id, section)
+        payload = _read_json(
+            section,
+            partial(
+                self._client.order_v3.get_order_detail,
+                self._account_id,
+                client_order_id,
+            ),
+        )
+        if isinstance(payload, list) and len(payload) == 1:
+            (payload,) = payload
+        group = _object(payload, section, self._account_id)
+        orders = _array(group.get("orders"), section)
+        if group.get("combo_type") != "NORMAL" or len(orders) != 1:
+            raise AccountReadError(section, "invalid_response")
+        if group.get("client_order_id", client_order_id) != client_order_id:
+            raise AccountReadError(section, "invalid_response")
+        order = _parse_order(orders[0], self._account_id, section)
+        if order.client_order_id != client_order_id:
+            raise AccountReadError(section, "invalid_response")
+        return order
 
     def _read_open_orders(self) -> tuple[OpenOrderGroup, ...]:
         section: Section = "open_orders"
@@ -381,8 +412,9 @@ def _parse_position_item(value: object, account_id: str) -> PositionItem:
     )
 
 
-def _parse_order(value: object, account_id: str) -> OpenOrder:
-    section: Section = "open_orders"
+def _parse_order(
+    value: object, account_id: str, section: Section = "open_orders"
+) -> OpenOrder:
     row = _object(value, section, account_id)
     quantity = _decimal(row.get("total_quantity"), section)
     filled = (
