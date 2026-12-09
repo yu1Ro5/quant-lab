@@ -55,6 +55,10 @@ class OrderIntentConflict(ValueError):
     """The key already identifies an intent with different order terms."""
 
 
+class EmergencyStopActive(RuntimeError):
+    """The database-wide emergency stop denies new submissions."""
+
+
 class OrderIntentStore:
     """SQLite store with one connection per thread or process.
 
@@ -94,12 +98,40 @@ class OrderIntentStore:
                         REFERENCES order_intents (environment, account_id, signal_id)
                 )
             """)
+            # Migrate once. Reopening must not recreate lost stop state.
+            if self._db.execute("PRAGMA user_version").fetchone() == (0,):
+                with self._write_transaction():
+                    if self._db.execute("PRAGMA user_version").fetchone() == (0,):
+                        self._db.execute("""
+                            CREATE TABLE emergency_stop (
+                                id INTEGER PRIMARY KEY CHECK (id = 1),
+                                active INTEGER NOT NULL CHECK (active IN (0, 1))
+                            )
+                        """)
+                        self._db.execute("INSERT INTO emergency_stop VALUES (1, 0)")
+                        self._db.execute("PRAGMA user_version = 1")
         except sqlite3.Error:
             self.close()
             raise
 
     def close(self) -> None:
         self._db.close()
+
+    def emergency_stop_active(self) -> bool:
+        """Read the persisted stop state, raising on missing or invalid state."""
+        row = self._db.execute(
+            "SELECT active FROM emergency_stop WHERE id = 1"
+        ).fetchone()
+        if row is None or type(row[0]) is not int or row[0] not in (0, 1):
+            raise sqlite3.DatabaseError("invalid or missing emergency stop state")
+        return row == (1,)
+
+    def activate_emergency_stop(self) -> None:
+        """Commit the stop for every environment and account using this database."""
+        with self._write_transaction():
+            if self.emergency_stop_active():
+                return
+            self._db.execute("UPDATE emergency_stop SET active = 1 WHERE id = 1")
 
     @contextmanager
     def _write_transaction(self) -> Iterator[None]:
@@ -188,12 +220,15 @@ class OrderIntentStore:
         SENDING) and exceptions both deny permission. A lost grant stays
         consumed, including across restarts. When supplied, the request ID
         is recorded in the same transaction as the grant.
+        An active emergency stop raises EmergencyStopActive before any update.
         """
         if request_id is not None and (
             not request_id or request_id != request_id.strip()
         ):
             raise ValueError("request ID must be non-empty and unpadded")
         with self._write_transaction():
+            if self.emergency_stop_active():
+                raise EmergencyStopActive
             updated = self._db.execute(
                 """
                 UPDATE order_intents SET state = ?
