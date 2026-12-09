@@ -1,15 +1,19 @@
-"""Compare a completed C1 open-order list with local submission records."""
+"""Compare completed C1 account reads with local orders and holdings."""
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
+from fractions import Fraction
 
 from quant_lab.integrations.webull.account_reader import (
     AccountRead,
     AccountReadError,
+    FlatPosition,
     OpenOrder,
     OpenOrderGroup,
+    Position,
     WebullEnvironment,
 )
 
@@ -36,6 +40,12 @@ class ReconciliationReason(StrEnum):
     REJECTED_SUBMISSION_IS_OPEN = "rejected_submission_is_open"
     ORDER_TERMS_DIFFER = "order_terms_differ"
     LIMIT_PRICE_UNAVAILABLE = "limit_price_unavailable"
+    NO_MANAGED_POSITIONS = "no_managed_positions"
+    AMBIGUOUS_POSITION_IDENTITY = "ambiguous_position_identity"
+    EXTERNAL_POSITION_QUANTITY_UNAVAILABLE = "external_position_quantity_unavailable"
+    INTERNAL_POSITION_QUANTITY_UNAVAILABLE = "internal_position_quantity_unavailable"
+    POSITION_QUANTITIES_MATCH = "position_quantities_match"
+    POSITION_QUANTITIES_DIFFER = "position_quantities_differ"
 
 
 class OrderField(StrEnum):
@@ -68,6 +78,161 @@ class OpenOrderReconciliation:
     reasons: tuple[ReconciliationReason, ...] = ()
     orders: tuple[OrderComparison, ...] = ()
     read_error: AccountReadError | None = None
+
+
+@dataclass(frozen=True)
+class InternalPositionSnapshot:
+    """Holdings restored from committed fills for one environment and account."""
+
+    environment: WebullEnvironment
+    account_id: str
+    quantities: Mapping[str, int | None]
+
+
+@dataclass(frozen=True)
+class PositionComparison:
+    symbol: str
+    external_quantity: Decimal | None
+    internal_quantity: int | None
+    status: ReconciliationStatus
+    reason: ReconciliationReason
+
+
+@dataclass(frozen=True)
+class PositionReconciliation:
+    status: ReconciliationStatus
+    reasons: tuple[ReconciliationReason, ...] = ()
+    positions: tuple[PositionComparison, ...] = ()
+    read_error: AccountReadError | None = None
+
+
+def reconcile_positions(
+    account_read: AccountRead | AccountReadError | None,
+    internal: InternalPositionSnapshot,
+    *,
+    zero_start_instruments: Mapping[str, str],
+) -> PositionReconciliation:
+    """Compare managed US cash stocks with verified zero starting holdings.
+
+    The caller supplies their exact symbols (shared by C1 and C3) and verified
+    Webull instrument IDs, and reads internal quantities with
+    TradeStateStore.get_position_quantity() in the snapshot's scope. Missing
+    internal quantities are unknown. A successful C1 list with no row for a
+    verified instrument establishes an external quantity of zero.
+    """
+    if isinstance(account_read, AccountRead):
+        scope_reasons = []
+        if account_read.environment != internal.environment:
+            scope_reasons.append(ReconciliationReason.ENVIRONMENT_MISMATCH)
+        if account_read.account_id != internal.account_id:
+            scope_reasons.append(ReconciliationReason.ACCOUNT_MISMATCH)
+        if scope_reasons:
+            return PositionReconciliation(
+                ReconciliationStatus.MISMATCH, tuple(scope_reasons)
+            )
+
+    read_error = account_read if isinstance(account_read, AccountReadError) else None
+    reasons: dict[ReconciliationReason, None] = {}
+    if not isinstance(account_read, AccountRead):
+        reasons[ReconciliationReason.ACCOUNT_READ_UNAVAILABLE] = None
+    if not zero_start_instruments:
+        reasons[ReconciliationReason.NO_MANAGED_POSITIONS] = None
+
+    comparisons: list[PositionComparison] = []
+    instrument_counts = Counter(zero_start_instruments.values())
+    for symbol, instrument_id in zero_start_instruments.items():
+        internal_quantity = internal.quantities.get(symbol)
+        if type(internal_quantity) is not int or internal_quantity < 0:
+            internal_quantity = None
+        external_quantity = None
+        reason: ReconciliationReason | None
+        if not isinstance(account_read, AccountRead):
+            reason = ReconciliationReason.ACCOUNT_READ_UNAVAILABLE
+        elif (
+            not _has_id(symbol)
+            or not _has_id(instrument_id)
+            or instrument_counts[instrument_id] > 1
+        ):
+            reason = ReconciliationReason.AMBIGUOUS_POSITION_IDENTITY
+        else:
+            external_quantity, reason = _external_position_quantity(
+                account_read.positions, symbol, instrument_id
+            )
+
+        status = ReconciliationStatus.INDETERMINATE
+        if reason is None:
+            if internal_quantity is None:
+                reason = ReconciliationReason.INTERNAL_POSITION_QUANTITY_UNAVAILABLE
+            elif external_quantity == internal_quantity:
+                reason = ReconciliationReason.POSITION_QUANTITIES_MATCH
+                status = ReconciliationStatus.MATCH
+            else:
+                reason = ReconciliationReason.POSITION_QUANTITIES_DIFFER
+                status = ReconciliationStatus.MISMATCH
+        if status is not ReconciliationStatus.MATCH:
+            reasons[reason] = None
+        comparisons.append(
+            PositionComparison(
+                symbol, external_quantity, internal_quantity, status, reason
+            )
+        )
+
+    if ReconciliationReason.POSITION_QUANTITIES_DIFFER in reasons:
+        status = ReconciliationStatus.MISMATCH
+    elif reasons:
+        status = ReconciliationStatus.INDETERMINATE
+    else:
+        status = ReconciliationStatus.MATCH
+    return PositionReconciliation(
+        status, tuple(reasons), tuple(comparisons), read_error
+    )
+
+
+def _external_position_quantity(
+    positions: tuple[Position | FlatPosition, ...], symbol: str, instrument_id: str
+) -> tuple[Decimal | None, ReconciliationReason | None]:
+    identity = (symbol, instrument_id)
+    matching_rows: list[Position | FlatPosition] = []
+    for position in positions:
+        items = position.items if isinstance(position, Position) else (position,)
+        if not items:
+            return None, ReconciliationReason.AMBIGUOUS_POSITION_IDENTITY
+        if any(
+            item.symbol == symbol or item.instrument_id == instrument_id
+            for item in items
+        ):
+            if any((item.symbol, item.instrument_id) != identity for item in items):
+                return None, ReconciliationReason.AMBIGUOUS_POSITION_IDENTITY
+            matching_rows.append(position)
+
+    if not matching_rows:
+        return Decimal(0), None
+    if len(matching_rows) > 1:
+        # C1 does not establish whether multiple top-level rows overlap.
+        return None, ReconciliationReason.AMBIGUOUS_POSITION_IDENTITY
+
+    (position,) = matching_rows
+    unavailable = ReconciliationReason.EXTERNAL_POSITION_QUANTITY_UNAVAILABLE
+    quantity = position.quantity
+    if not _is_position_quantity(quantity):
+        return None, unavailable
+    if isinstance(position, FlatPosition):
+        if position.instrument_type != "EQUITY":
+            return None, unavailable
+    else:
+        if any(
+            item.side != "BUY" or not _is_position_quantity(item.quantity)
+            for item in position.items
+        ):
+            return None, unavailable
+        # Check the aggregate without rounding the detail quantities.
+        if sum(Fraction(item.quantity) for item in position.items) != quantity:
+            return None, unavailable
+    return quantity, None
+
+
+def _is_position_quantity(quantity: Decimal) -> bool:
+    return isinstance(quantity, Decimal) and quantity.is_finite() and quantity >= 0
 
 
 def reconcile_open_orders(

@@ -7,15 +7,20 @@ from unittest import TestCase
 from quant_lab.integrations.webull.account_reader import (
     AccountBalance,
     AccountRead,
+    FlatPosition,
     OpenOrder,
     OpenOrderGroup,
     WebullEnvironment,
 )
 from quant_lab.live.orders.account_reconciliation import (
+    InternalPositionSnapshot,
+    PositionComparison,
     ReconciliationReason,
     ReconciliationStatus,
     reconcile_open_orders,
+    reconcile_positions,
 )
+from quant_lab.live.orders.fill_application import BuyFill, FillNotification
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import (
     OrderIntentStore,
@@ -23,6 +28,7 @@ from quant_lab.live.orders.order_intent import (
     SubmissionRecord,
     SubmissionRequest,
 )
+from quant_lab.live.orders.order_state import OrderStatus
 from quant_lab.live.orders.trade_state_store import TradeStateStore
 
 
@@ -104,3 +110,102 @@ class TradeStateReconciliationTests(TestCase):
         self.assertEqual(comparison.status, ReconciliationStatus.MATCH)
         self.assertEqual(comparison.internal, record)
         self.assertEqual(comparison.external, external)
+
+    def test_reopened_fills_reconcile_with_total_position_quantity_read_only(
+        self,
+    ) -> None:
+        environment = WebullEnvironment.UAT
+        account_id = "test-account"
+        scope = {"environment": environment, "account_id": account_id}
+        symbol = "AAPL"
+        candidate = OrderCandidate("signal-1", symbol, "BUY", 10, OrderType.MARKET)
+        client_id = "client-1"
+        directory = self.enterContext(TemporaryDirectory())
+        path = Path(directory) / "orders.sqlite3"
+        flat = FlatPosition(
+            "position-1",
+            Decimal(10),
+            "stock-1",
+            symbol,
+            "USD",
+            "EQUITY",
+            Decimal(3),
+            "GENERAL",
+        )
+        balance = AccountBalance("USD", Decimal(0), "USD", Decimal(0), Decimal(0))
+        mapped_instruments = {symbol: flat.instrument_id}
+
+        with closing(TradeStateStore(path)) as store:
+            intent = store.save(candidate, **scope)
+            store.begin_submission(intent.key, request_id="mock-1")
+            store.record_client_order_id(intent.key, client_order_id=client_id)
+            order = {**scope, "client_order_id": client_id}
+            store.apply_order_event(
+                **order, status=OrderStatus.ACCEPTED, filled_quantity=0
+            )
+            store.apply_order_event(
+                **order, status=OrderStatus.FILLED, filled_quantity=10
+            )
+
+        first = BuyFill("fill-1", 3, Decimal(100))
+        second = BuyFill("fill-2", 7, Decimal(101))
+        cases = (
+            (
+                (),
+                (),
+                0,
+                Decimal(0),
+                ReconciliationStatus.MATCH,
+                ReconciliationReason.POSITION_QUANTITIES_MATCH,
+            ),
+            (
+                (flat,),
+                (first,),
+                3,
+                Decimal(10),
+                ReconciliationStatus.MISMATCH,
+                ReconciliationReason.POSITION_QUANTITIES_DIFFER,
+            ),
+            (
+                (flat,),
+                (first, second),
+                10,
+                Decimal(10),
+                ReconciliationStatus.MATCH,
+                ReconciliationReason.POSITION_QUANTITIES_MATCH,
+            ),
+        )
+        for positions, fills, quantity, external, status, reason in cases:
+            with self.subTest(quantity=quantity):
+                read = AccountRead(environment, account_id, balance, positions, ())
+                if fills:
+                    with closing(TradeStateStore(path)) as writer:
+                        writer.apply_fill(
+                            FillNotification(
+                                environment, account_id, client_id, fills[-1]
+                            )
+                        )
+
+                with closing(TradeStateStore(path)) as reopened:
+                    reopened._db.execute("PRAGMA query_only = ON")
+                    restored = reopened.get_position_quantity(**scope, symbol=symbol)
+                    self.assertEqual(restored, quantity)
+                    snapshot = InternalPositionSnapshot(
+                        environment, account_id, {symbol: restored}
+                    )
+                    result = reconcile_positions(
+                        read, snapshot, zero_start_instruments=mapped_instruments
+                    )
+                    self.assertEqual(result.status, status)
+                    self.assertEqual(
+                        result.positions,
+                        (
+                            PositionComparison(
+                                symbol, external, quantity, status, reason
+                            ),
+                        ),
+                    )
+                    self.assertEqual(reopened.get_fills(intent.key), fills)
+                    self.assertEqual(
+                        reopened.get_position_quantity(**scope, symbol=symbol), quantity
+                    )
