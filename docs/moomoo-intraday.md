@@ -200,23 +200,3 @@ APIが技術的に動くことは、あらゆる保存・商用利用・再配�
 成果物はローカルの個人研究用とし、公開リポジトリや外部サービスへ送らない。
 長期保存・公開・商用利用の前には、自身に適用される最新契約と相場情報プロバイダーの条件を確認する。
 この実装で利用規約の同意やアカウント設定変更は行っていない。
-
-## テスト
-
-```bash
-# 通常依存にPlotlyを含む。Node.jsも導入して全実行
-uv run --locked python -m unittest discover -v
-uv run ruff check .
-uv run mypy --no-incremental .
-git diff --check
-```
-
-依存統合・証拠保存名修正後の実行結果: 153件成功、スキップ0。ruff・mypy成功。
-APIはモックし、タイムゾーン/DST、半日、未確定日除外、欠落非補間、不正OHLCV、
-ページング、再試行上限、恒久エラー、保存のロールバック、ハッシュ不一致、Plotly構造を検証した。
-期間指定・前後移動・過大な表示期間の拒否は、Node上でDOM/PlotlyをモックしてJavaScriptの挙動も検証した。
-Plotly未導入時はグラフテストが失敗する。
-Nodeがないローカル環境ではJavaScript挙動のテストがスキップされる。
-CIはNode.js 24を明示し、単体テストのスキップが1件でもあれば失敗として扱う。
-uvのキャッシュ書込権限エラー時のみ、AGENTS.mdに従い
-`UV_CACHE_DIR=/tmp/quant-lab-uv-cache uv ...`で再実行する。
