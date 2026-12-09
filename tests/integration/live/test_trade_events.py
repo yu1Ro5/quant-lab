@@ -10,7 +10,11 @@ from unittest.mock import Mock, call
 from quant_lab.live.orders.fill_application import BuyFill, FillNotification
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import OrderIntentKey
-from quant_lab.live.orders.order_state import OrderState, OrderStatus
+from quant_lab.live.orders.order_state import (
+    InvalidOrderStateTransition,
+    OrderState,
+    OrderStatus,
+)
 from quant_lab.live.orders.trade_events import (
     OrderStateNotification,
     TradeEvent,
@@ -91,6 +95,46 @@ class TradeEventTests(TestCase):
         with closing(TradeStateStore(self.path)) as reopened:
             self._assert_position(reopened, (F1.fill, F2.fill), 10)
             self.assertEqual(reopened.get_order_state(KEY), FILLED.state)
+
+    def test_reconnect_rejects_stale_order_state_and_accepts_next_fill(self) -> None:
+        def disconnected_stream() -> Iterator[TradeEvent]:
+            yield from (ACCEPTED, F1, FILLED)
+            raise ConnectionError("mock stream dropped")
+
+        source = Mock(spec=TradeEventSource)
+        source.subscribe.side_effect = [disconnected_stream(), iter((PARTIAL, F2))]
+
+        with closing(TradeStateStore(self.path)) as store:
+            _record_order(store, KEY)
+            subscriber = TradeEventSubscriber(source, store, **SCOPE)
+            subscriber.process_next()  # ACCEPTED
+            self.assertEqual(store.get_order_state(KEY), ACCEPTED.state)
+            subscriber.process_next()  # F1
+            subscriber.process_next()  # FILLED
+            self.assertEqual(store.get_order_state(KEY), FILLED.state)
+            self._assert_position(store, (F1.fill,), 3)
+            self.assertFalse(subscriber.reconciliation_required)
+
+            subscriber.process_next()  # Disconnect and resubscribe.
+            self.assertEqual(
+                source.subscribe.call_args_list, [call(**SCOPE), call(**SCOPE)]
+            )
+            self.assertTrue(subscriber.reconciliation_required)
+
+            with self.assertRaises(InvalidOrderStateTransition):
+                subscriber.process_next()  # Stale PARTIAL
+            self.assertEqual(store.get_order_state(KEY), FILLED.state)
+            self._assert_position(store, (F1.fill,), 3)
+            self.assertTrue(subscriber.reconciliation_required)
+
+            subscriber.process_next()  # F2
+            self.assertEqual(store.get_order_state(KEY), FILLED.state)
+            self._assert_position(store, (F1.fill, F2.fill), 10)
+            self.assertTrue(subscriber.reconciliation_required)
+
+        with closing(TradeStateStore(self.path)) as reopened:
+            self.assertEqual(reopened.get_order_state(KEY), FILLED.state)
+            self._assert_position(reopened, (F1.fill, F2.fill), 10)
 
     def test_failed_resubscription_keeps_reconciliation_required_and_can_retry(
         self,
