@@ -1,4 +1,4 @@
-"""Compare completed C1 account reads with local orders and holdings."""
+"""Compare Webull account observations with local records."""
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
@@ -8,6 +8,7 @@ from enum import StrEnum
 from fractions import Fraction
 
 from quant_lab.integrations.webull.account_reader import (
+    AccountBalance,
     AccountRead,
     AccountReadError,
     FlatPosition,
@@ -17,6 +18,7 @@ from quant_lab.integrations.webull.account_reader import (
     WebullEnvironment,
 )
 
+from .fill_application import FillNotification
 from .order_intent import OrderIntentKey, SubmissionOutcome, SubmissionRecord
 
 
@@ -104,6 +106,63 @@ class PositionReconciliation:
     reasons: tuple[ReconciliationReason, ...] = ()
     positions: tuple[PositionComparison, ...] = ()
     read_error: AccountReadError | None = None
+
+
+def reconcile_balance_and_executions(
+    *,
+    account: AccountRead | None,
+    scope: InternalPositionSnapshot,
+    expected_balance: AccountBalance | None,
+    broker_executions: tuple[FillNotification, ...] | None,
+    local_executions: tuple[FillNotification, ...] | None,
+) -> tuple[ReconciliationStatus, ReconciliationStatus]:
+    """Return balance and execution statuses for one account and history window.
+
+    Pass None for incomplete history, failed observations, or unverified baselines.
+    """
+    balance = executions = ReconciliationStatus.INDETERMINATE
+    if account is not None:
+        if (account.environment, account.account_id) != (
+            scope.environment,
+            scope.account_id,
+        ):
+            balance = executions = ReconciliationStatus.MISMATCH
+        else:
+            if expected_balance is not None and all(
+                isinstance(value, Decimal) and value.is_finite()
+                for reading in (account.balance, expected_balance)
+                for value in (
+                    reading.total_cash_balance,
+                    reading.cash_balance,
+                    reading.buying_power,
+                )
+            ):
+                balance = _comparison(account.balance == expected_balance)
+            if broker_executions is not None and local_executions is not None:
+                executions = _compare_executions(
+                    broker_executions,
+                    local_executions,
+                    scope=(scope.environment, scope.account_id),
+                )
+    return balance, executions
+
+
+def _comparison(matches: bool) -> ReconciliationStatus:
+    return ReconciliationStatus.MATCH if matches else ReconciliationStatus.MISMATCH
+
+
+def _compare_executions(
+    broker: tuple[FillNotification, ...],
+    local: tuple[FillNotification, ...],
+    *,
+    scope: tuple[str, str],
+) -> ReconciliationStatus:
+    for executions in (broker, local):
+        if len({entry.fill.execution_id for entry in executions}) != len(executions):
+            return ReconciliationStatus.INDETERMINATE
+        if any((entry.environment, entry.account_id) != scope for entry in executions):
+            return ReconciliationStatus.MISMATCH
+    return _comparison(set(broker) == set(local))
 
 
 def reconcile_positions(
