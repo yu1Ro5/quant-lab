@@ -1,9 +1,10 @@
-"""Persist explicit Webull client order IDs for local submission records."""
+"""Persist Webull client order IDs and current states for local submissions."""
 
 import sqlite3
 from pathlib import Path
 
 from .order_intent import OrderIntentKey, OrderIntentStore
+from .order_state import OrderState, OrderStatus, validate_order_state_transition
 
 
 class ClientOrderIdConflict(ValueError):
@@ -11,7 +12,7 @@ class ClientOrderIdConflict(ValueError):
 
 
 class TradeStateStore(OrderIntentStore):
-    """Extend the existing order-intent database with Webull order ID mappings."""
+    """Extend the order-intent database with Webull order IDs and states."""
 
     def __init__(self, path: Path):
         super().__init__(path)
@@ -26,6 +27,19 @@ class TradeStateStore(OrderIntentStore):
                     UNIQUE (environment, account_id, client_order_id),
                     FOREIGN KEY (environment, account_id, signal_id)
                         REFERENCES order_submissions (environment, account_id, signal_id)
+                )
+            """)
+            self._db.execute("""
+                CREATE TABLE IF NOT EXISTS order_states (
+                    environment TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    signal_id TEXT NOT NULL,
+                    status TEXT NOT NULL
+                        CHECK (status IN ('accepted', 'partially_filled', 'filled')),
+                    filled_quantity TEXT NOT NULL,
+                    PRIMARY KEY (environment, account_id, signal_id),
+                    FOREIGN KEY (environment, account_id, signal_id)
+                        REFERENCES webull_client_order_ids (environment, account_id, signal_id)
                 )
             """)
         except sqlite3.Error:
@@ -92,3 +106,65 @@ class TradeStateStore(OrderIntentStore):
             OrderIntentKey(stored_environment, stored_account, signal_id): client_id
             for stored_environment, stored_account, signal_id, client_id in rows
         }
+
+    def get_order_state(self, key: OrderIntentKey) -> OrderState | None:
+        """Read the current event-derived state, or None if no event was applied."""
+        row = self._db.execute(
+            """
+            SELECT status, filled_quantity FROM order_states
+            WHERE environment = ? AND account_id = ? AND signal_id = ?
+            """,
+            key,
+        ).fetchone()
+        if row is None:
+            return None
+        status, filled_quantity = row
+        return OrderState(OrderStatus(status), int(filled_quantity))
+
+    def apply_order_event(
+        self,
+        *,
+        environment: str,
+        account_id: str,
+        client_order_id: str,
+        status: OrderStatus,
+        filled_quantity: int,
+    ) -> OrderState:
+        """Apply a cumulative event for an explicitly mapped Webull order.
+
+        Raise KeyError for a missing mapping or submission. An exact repeat
+        returns the current state without updating it.
+        """
+        proposed = OrderState(status, filled_quantity)
+        with self._write_transaction():
+            mapping = self._db.execute(
+                """
+                SELECT signal_id FROM webull_client_order_ids
+                WHERE environment = ? AND account_id = ? AND client_order_id = ?
+                """,
+                (environment, account_id, client_order_id),
+            ).fetchone()
+            if mapping is None:
+                raise KeyError("Webull client order ID is not mapped in this scope")
+            key = OrderIntentKey(environment, account_id, mapping[0])
+            submission = self.get_submission(key)
+            if submission is None:
+                raise KeyError("submission record is missing")
+
+            current = self.get_order_state(key)
+            validate_order_state_transition(
+                current, proposed, order_quantity=submission.request.candidate.quantity
+            )
+            if proposed != current:
+                self._db.execute(
+                    """
+                    INSERT INTO order_states
+                        (environment, account_id, signal_id, status, filled_quantity)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT (environment, account_id, signal_id) DO UPDATE SET
+                        status = excluded.status, filled_quantity = excluded.filled_quantity
+                    """,
+                    # Match the order quantity's lossless SQLite representation.
+                    (*key, status, str(filled_quantity)),
+                )
+        return proposed
