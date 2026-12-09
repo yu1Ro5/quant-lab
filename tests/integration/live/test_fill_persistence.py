@@ -182,6 +182,26 @@ class FillPersistenceTests(TestCase):
                 0,
             )
 
+    def test_concurrent_replay_of_same_fill_is_idempotent(self) -> None:
+        with closing(TradeStateStore(self.path)) as store:
+            self._record_order(store, KEY, F1.client_order_id)
+
+        barrier = Barrier(2)
+
+        def apply() -> None:
+            with closing(TradeStateStore(self.path)) as store:
+                barrier.wait(timeout=5)
+                store.apply_fill(F1)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(apply)
+            second = executor.submit(apply)
+            first.result()
+            second.result()
+
+        with closing(TradeStateStore(self.path)) as store:
+            self._assert_aapl(store, (F1.fill,), 3)
+
     def test_concurrent_fills_cannot_together_exceed_the_order_quantity(self) -> None:
         with closing(TradeStateStore(self.path)) as store:
             self._record_order(store, KEY, F1.client_order_id)
