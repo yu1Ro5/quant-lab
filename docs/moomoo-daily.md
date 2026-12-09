@@ -75,9 +75,6 @@ Chromeがない場合は利用者がインストールしてからグラフコ�
 PNG生成に失敗してもHTMLが保存済みならそのパスをエラーに表示し、終了コード2を返す。
 古いPNGが存在する場合、それは今回の再生成に成功した成果物ではない。
 
-`uv`は通常どおり実行し、キャッシュ書込権限エラーが出た場合だけ
-`UV_CACHE_DIR=/tmp/quant-lab-uv-cache uv ...` で再実行する。
-
 ## ファイルと検証
 
 既定の保存先は、既存の株式取得と同じGit管理対象外の `data/stock/`。
@@ -132,19 +129,7 @@ uv run --locked python -m quant_lab.stock.daily probe
 `absolute_earliest` は未確定を示す `null`。他の月・年、2006年より前は未検証として残す。
 権限エラーや空応答から「それ以前には履歴がない」とは結論しない。
 
-## テスト
-
-```bash
-uv run python -m unittest discover -v
-uv run ruff check .
-uv run mypy --no-incremental .
-
-# Plotly構造の追加テスト
-uv run --locked python -m unittest tests.stock.test_chart -v
-```
-
-APIはモックし、テスト専用の値は一時ディレクトリだけに保存する。
-Plotlyは通常依存であり、未導入ならテストは失敗する。実APIやPNGの描画成功は単体テストだけで保証しない。
+実API応答とPNG描画の確認は実機で行う。
 
 仕様参照:
 
