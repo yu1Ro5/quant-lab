@@ -7,16 +7,23 @@ from quant_lab.integrations.webull.account_reader import (
     AccountBalance,
     AccountRead,
     AccountReadError,
+    FlatPosition,
     OpenOrder,
     OpenOrderGroup,
+    Position,
+    PositionItem,
     WebullEnvironment,
 )
 from quant_lab.live.orders.account_reconciliation import (
+    InternalPositionSnapshot,
     OpenOrderReconciliation,
     OrderField,
+    PositionComparison,
+    PositionReconciliation,
     ReconciliationReason,
     ReconciliationStatus,
     reconcile_open_orders,
+    reconcile_positions,
 )
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import (
@@ -76,6 +83,205 @@ def with_orders(*orders: OpenOrder) -> AccountRead:
             for order in orders
         ),
     )
+
+
+class TestPositionReconciliation(unittest.TestCase):
+    flat = FlatPosition(
+        "position-flat",
+        Decimal("10.00"),
+        "stock-1",
+        "AAPL",
+        "USD",
+        "EQUITY",
+        Decimal(2),
+        "GENERAL",
+    )
+    detail = PositionItem(
+        "item-1", "stock-1", "AAPL", "BUY", Decimal(3), Decimal(0), "SPECIFIC"
+    )
+    grouped = Position(
+        "position-grouped",
+        Decimal(10),
+        (
+            detail,
+            replace(
+                detail,
+                item_id="item-2",
+                quantity=Decimal(7),
+                account_tax_type="GENERAL",
+            ),
+        ),
+    )
+    internal = InternalPositionSnapshot(ENVIRONMENT, ACCOUNT_ID, {"AAPL": 10})
+
+    def reconcile(self, *positions: Position | FlatPosition) -> PositionReconciliation:
+        return reconcile_positions(
+            replace(READ, positions=positions),
+            self.internal,
+            zero_start_instruments={"AAPL": "stock-1"},
+        )
+
+    def test_flat_and_grouped_shapes_use_total_quantity_once(self) -> None:
+        other_stock = replace(
+            self.flat, position_id="other", symbol="MSFT", instrument_id="stock-2"
+        )
+        expected = PositionComparison(
+            "AAPL",
+            Decimal(10),
+            10,
+            ReconciliationStatus.MATCH,
+            ReconciliationReason.POSITION_QUANTITIES_MATCH,
+        )
+        for row in (self.flat, self.grouped):
+            with self.subTest(row=row.position_id):
+                result = self.reconcile(row, other_stock)
+                self.assertEqual(
+                    result,
+                    PositionReconciliation(
+                        ReconciliationStatus.MATCH, positions=(expected,)
+                    ),
+                )
+
+    def test_conflicting_or_overlapping_instrument_rows_are_indeterminate(self) -> None:
+        for rows in (
+            (self.flat, self.grouped),
+            (replace(self.flat, instrument_id="wrong-stock"),),
+            (replace(self.flat, symbol="MSFT"),),
+            (
+                replace(
+                    self.grouped,
+                    items=(
+                        self.detail,
+                        replace(self.detail, item_id="item-2", symbol="MSFT"),
+                    ),
+                ),
+            ),
+        ):
+            with self.subTest(rows=rows):
+                result = self.reconcile(*rows)
+                self.assertEqual(result.status, ReconciliationStatus.INDETERMINATE)
+                self.assertEqual(
+                    result.positions,
+                    (
+                        PositionComparison(
+                            "AAPL",
+                            None,
+                            10,
+                            ReconciliationStatus.INDETERMINATE,
+                            ReconciliationReason.AMBIGUOUS_POSITION_IDENTITY,
+                        ),
+                    ),
+                )
+
+    def test_unsupported_or_inconsistent_quantity_is_indeterminate(self) -> None:
+        for row in (
+            replace(self.flat, instrument_type="OPTION"),
+            replace(self.flat, quantity=Decimal("NaN")),
+            replace(self.flat, quantity=Decimal(-10)),
+            replace(self.grouped, items=(self.detail,)),
+            replace(
+                self.grouped,
+                items=(replace(self.detail, side="SELL", quantity=Decimal(10)),),
+            ),
+        ):
+            with self.subTest(row=row):
+                result = self.reconcile(row)
+                self.assertEqual(result.status, ReconciliationStatus.INDETERMINATE)
+                self.assertEqual(
+                    result.reasons,
+                    (ReconciliationReason.EXTERNAL_POSITION_QUANTITY_UNAVAILABLE,),
+                )
+                self.assertIsNone(result.positions[0].external_quantity)
+
+    def test_missing_internal_quantity_does_not_become_zero(self) -> None:
+        result = reconcile_positions(
+            READ,
+            replace(self.internal, quantities={}),
+            zero_start_instruments={"AAPL": "stock-1"},
+        )
+        self.assertEqual(result.status, ReconciliationStatus.INDETERMINATE)
+        self.assertEqual(
+            result.positions,
+            (
+                PositionComparison(
+                    "AAPL",
+                    Decimal(0),
+                    None,
+                    ReconciliationStatus.INDETERMINATE,
+                    ReconciliationReason.INTERNAL_POSITION_QUANTITY_UNAVAILABLE,
+                ),
+            ),
+        )
+
+    def test_returns_independent_results_for_managed_symbols(self) -> None:
+        result = reconcile_positions(
+            replace(READ, positions=(self.flat,)),
+            replace(self.internal, quantities={"AAPL": 3, "MSFT": 0}),
+            zero_start_instruments={"AAPL": "stock-1", "MSFT": "stock-2"},
+        )
+        self.assertEqual(result.status, ReconciliationStatus.MISMATCH)
+        self.assertEqual(
+            result.positions,
+            (
+                PositionComparison(
+                    "AAPL",
+                    Decimal(10),
+                    3,
+                    ReconciliationStatus.MISMATCH,
+                    ReconciliationReason.POSITION_QUANTITIES_DIFFER,
+                ),
+                PositionComparison(
+                    "MSFT",
+                    Decimal(0),
+                    0,
+                    ReconciliationStatus.MATCH,
+                    ReconciliationReason.POSITION_QUANTITIES_MATCH,
+                ),
+            ),
+        )
+
+    def test_missing_and_failed_read_preserve_internal_quantity(self) -> None:
+        for read in (None, AccountReadError("positions", "transport")):
+            with self.subTest(read=read):
+                result = reconcile_positions(
+                    read, self.internal, zero_start_instruments={"AAPL": "stock-1"}
+                )
+                self.assertIs(result.read_error, read)
+                self.assertEqual(result.status, ReconciliationStatus.INDETERMINATE)
+                self.assertEqual(
+                    result.positions,
+                    (
+                        PositionComparison(
+                            "AAPL",
+                            None,
+                            10,
+                            ReconciliationStatus.INDETERMINATE,
+                            ReconciliationReason.ACCOUNT_READ_UNAVAILABLE,
+                        ),
+                    ),
+                )
+
+    def test_scope_mismatch_returns_no_symbol_results(self) -> None:
+        for internal, reason in (
+            (
+                replace(self.internal, environment=WebullEnvironment.PRODUCTION),
+                ReconciliationReason.ENVIRONMENT_MISMATCH,
+            ),
+            (
+                replace(self.internal, account_id="different-account"),
+                ReconciliationReason.ACCOUNT_MISMATCH,
+            ),
+        ):
+            with self.subTest(reason=reason):
+                result = reconcile_positions(
+                    replace(READ, positions=(self.flat,)),
+                    internal,
+                    zero_start_instruments={"AAPL": "stock-1"},
+                )
+                self.assertEqual(
+                    result,
+                    PositionReconciliation(ReconciliationStatus.MISMATCH, (reason,)),
+                )
 
 
 class TestOpenOrderReconciliation(unittest.TestCase):
