@@ -21,6 +21,7 @@ from quant_lab.integrations.webull.account_reader import (
     WebullAccountReader,
     WebullEnvironment,
 )
+from quant_lab.integrations.webull.webull_order_gateway import read_order_detail
 
 
 @dataclass
@@ -167,17 +168,25 @@ class TestWebullAccountReader(unittest.TestCase):
         )
 
     def test_missing_or_mismatched_detail_never_confirms_submission(self) -> None:
-        for response in (
-            Response([]),
-            Response(order("another-order")),
-            Response({}, 404),
-            TimeoutError(),
+        for response, reason, status in (
+            (Response([]), "invalid_response", None),
+            (Response(order("another-order")), "invalid_response", None),
+            (Response({}, 404), "http", 404),
+            (Response({}, 403), "permission", 403),
+            (Response({}, 429), "rate_limit", 429),
+            (TimeoutError(), "transport", None),
         ):
             with self.subTest(response=response):
+                self.sdk.calls.clear()
                 self.sdk.detail_response = response
                 with self.assertRaises(AccountReadError) as raised:
-                    self.reader().read_order_detail("client-order-1")
+                    read_order_detail(self.sdk.order_v3, "only-account", "client-order-1")
                 self.assertEqual(raised.exception.section, "order_detail")
+                self.assertEqual(raised.exception.reason, reason)
+                self.assertEqual(raised.exception.status_code, status)
+                self.assertEqual(
+                    self.sdk.calls, [("order_detail", "only-account", "client-order-1")]
+                )
 
     def test_empty_and_explicit_zero_for_requested_currency(self) -> None:
         result = self.reader().read()

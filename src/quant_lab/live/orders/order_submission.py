@@ -5,8 +5,8 @@ from collections.abc import Callable
 from enum import StrEnum
 from uuid import uuid4
 
+from .emergency_stop import EmergencyStopActive
 from .order_intent import (
-    EmergencyStopActive,
     OrderIntent,
     OrderIntentKey,
     OrderIntentState,

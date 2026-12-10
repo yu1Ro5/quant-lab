@@ -22,9 +22,11 @@ from quant_lab.live.orders.account_reconciliation import (
     PositionReconciliation,
     ReconciliationReason,
     ReconciliationStatus,
+    reconcile_balance_and_executions,
     reconcile_open_orders,
     reconcile_positions,
 )
+from quant_lab.live.orders.fill_application import BuyFill, FillNotification
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import (
     OrderIntentKey,
@@ -83,6 +85,40 @@ def with_orders(*orders: OpenOrder) -> AccountRead:
             for order in orders
         ),
     )
+
+
+class TestBalanceAndExecutionReconciliation(unittest.TestCase):
+    def test_reconciles_balance_and_execution_evidence_independently(self) -> None:
+        scope = InternalPositionSnapshot(ENVIRONMENT, ACCOUNT_ID, {})
+        execution = FillNotification(
+            ENVIRONMENT, ACCOUNT_ID, "client-1", BuyFill("fill-1", 1, Decimal(10))
+        )
+        other_account = replace(execution, account_id="other-account")
+        match = ReconciliationStatus.MATCH
+        mismatch = ReconciliationStatus.MISMATCH
+        unknown = ReconciliationStatus.INDETERMINATE
+        for expected, broker, local, statuses in (
+            (READ.balance, (), (), (match, match)),
+            (READ.balance, None, (), (match, unknown)),
+            (READ.balance, (), None, (match, unknown)),
+            (READ.balance, (execution, execution), (execution,), (match, unknown)),
+            (READ.balance, (other_account,), (other_account,), (match, mismatch)),
+            (READ.balance, (), (execution,), (match, mismatch)),
+            (None, (execution,), (execution,), (unknown, match)),
+            (replace(READ.balance, buying_power=Decimal("NaN")), (), (), (unknown, match)),
+            (replace(READ.balance, currency="EUR"), (), (), (mismatch, match)),
+        ):
+            with self.subTest(expected=expected, broker=broker, local=local):
+                self.assertEqual(
+                    reconcile_balance_and_executions(
+                        account=READ,
+                        scope=scope,
+                        expected_balance=expected,
+                        broker_executions=broker,
+                        local_executions=local,
+                    ),
+                    statuses,
+                )
 
 
 class TestPositionReconciliation(unittest.TestCase):
