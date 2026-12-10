@@ -5,6 +5,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from uuid import uuid4
 
+from .emergency_stop import EmergencyStopActive
 from .order_intent import (
     OrderIntent,
     OrderIntentKey,
@@ -20,6 +21,7 @@ class SubmissionSkipped(StrEnum):
     NOT_ALLOWED = "not_allowed"
     ALREADY_STARTED = "already_started"
     STORAGE_ERROR = "storage_error"
+    EMERGENCY_STOP = "emergency_stop"
 
 
 def submit_order(
@@ -49,12 +51,21 @@ def submit_order(
     request_id = f"mock-{uuid4().hex}"
     try:
         started = store.begin_submission(key, request_id=request_id)
+    except EmergencyStopActive:
+        return SubmissionSkipped.EMERGENCY_STOP
     except sqlite3.Error:
         return SubmissionSkipped.STORAGE_ERROR
     if started is None:
         return SubmissionSkipped.ALREADY_STARTED
 
     request = SubmissionRequest(started.key, started.candidate, request_id)
+    # A stop may have committed after the start. Leave the committed start
+    # unresolved if the final check denies sending.
+    try:
+        if store.emergency_stop_active():
+            return SubmissionSkipped.EMERGENCY_STOP
+    except sqlite3.Error:
+        return SubmissionSkipped.STORAGE_ERROR
     try:
         outcome = send(request)
     except OSError:

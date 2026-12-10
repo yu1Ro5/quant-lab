@@ -9,6 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
+from . import emergency_stop
 from .order_candidate import OrderCandidate, OrderType
 
 
@@ -94,12 +95,22 @@ class OrderIntentStore:
                         REFERENCES order_intents (environment, account_id, signal_id)
                 )
             """)
+            emergency_stop.initialize(self._db, self._write_transaction)
         except sqlite3.Error:
             self.close()
             raise
 
     def close(self) -> None:
         self._db.close()
+
+    def emergency_stop_active(self) -> bool:
+        """Read the persisted stop state, raising on missing or invalid state."""
+        return emergency_stop.is_active(self._db)
+
+    def activate_emergency_stop(self) -> None:
+        """Commit the stop for every environment and account using this database."""
+        with self._write_transaction():
+            emergency_stop.activate(self._db)
 
     @contextmanager
     def _write_transaction(self) -> Iterator[None]:
@@ -188,12 +199,15 @@ class OrderIntentStore:
         SENDING) and exceptions both deny permission. A lost grant stays
         consumed, including across restarts. When supplied, the request ID
         is recorded in the same transaction as the grant.
+        An active emergency stop raises EmergencyStopActive before any update.
         """
         if request_id is not None and (
             not request_id or request_id != request_id.strip()
         ):
             raise ValueError("request ID must be non-empty and unpadded")
         with self._write_transaction():
+            if self.emergency_stop_active():
+                raise emergency_stop.EmergencyStopActive
             updated = self._db.execute(
                 """
                 UPDATE order_intents SET state = ?

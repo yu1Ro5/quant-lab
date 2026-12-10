@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier, Lock
 from unittest import TestCase
+from unittest.mock import patch
 
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import (
@@ -177,6 +178,79 @@ class OrderSubmissionTests(TestCase):
             self.assertIsNone(reopened.get_submission(KEY))
             self.assertEqual(reopened.unresolved_submission_keys(), ())
 
+    def test_committed_emergency_stop_survives_process_restart(self) -> None:
+        self.save_order()
+        process = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; from pathlib import Path; from contextlib import closing\n"
+                "from quant_lab.live.orders.order_intent import OrderIntentStore\n"
+                "with closing(OrderIntentStore(Path(sys.argv[1]))) as store:\n"
+                "    store.activate_emergency_stop()\n"
+                "    store.activate_emergency_stop()\n",
+                str(self.path),
+            ],
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.store.close()
+        with closing(OrderIntentStore(self.path)) as reopened:
+            self.assertIs(
+                submit_order(reopened, KEY, allow, self.fake),
+                SubmissionSkipped.EMERGENCY_STOP,
+            )
+            self.assertIsNone(reopened.get_submission(KEY))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_unreadable_emergency_stop_blocks_submission(self) -> None:
+        self.save_order()
+        self.store._db.set_authorizer(
+            deny_sqlite_action(sqlite3.SQLITE_READ, "emergency_stop")
+        )
+        self.assertIs(
+            submit_order(self.store, KEY, allow, self.fake),
+            SubmissionSkipped.STORAGE_ERROR,
+        )
+        self.assertIsNone(self.store.get_submission(KEY))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_missing_emergency_stop_state_is_not_recreated_on_reopen(self) -> None:
+        self.save_order()
+        for statement in ("DELETE FROM emergency_stop", "DROP TABLE emergency_stop"):
+            with self.subTest(statement=statement):
+                self.store._db.execute(statement)
+                with closing(OrderIntentStore(self.path)) as reopened:
+                    self.assertIs(
+                        submit_order(reopened, KEY, allow, self.fake),
+                        SubmissionSkipped.STORAGE_ERROR,
+                    )
+                    self.assertIsNone(reopened.get_submission(KEY))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_emergency_stop_after_committed_start_still_blocks_sender(self) -> None:
+        self.save_order()
+        begin = self.store.begin_submission
+
+        def begin_and_stop(
+            key: OrderIntentKey, *, request_id: str
+        ) -> OrderIntent | None:
+            started = begin(key, request_id=request_id)
+            with closing(OrderIntentStore(self.path)) as writer:
+                writer.activate_emergency_stop()
+            return started
+
+        with patch.object(self.store, "begin_submission", side_effect=begin_and_stop):
+            self.assertIs(
+                submit_order(self.store, KEY, allow, self.fake),
+                SubmissionSkipped.EMERGENCY_STOP,
+            )
+        self.assertEqual(self.store.unresolved_submission_keys(), (KEY,))
+        self.assertEqual(self.fake.calls, [])
+
     def test_failed_p3_save_leaves_no_sendable_order(self) -> None:
         self.store._db.set_authorizer(
             deny_sqlite_action(sqlite3.SQLITE_TRANSACTION, "COMMIT")
@@ -338,6 +412,8 @@ class OrderSubmissionTests(TestCase):
     def test_saved_p3_database_without_p4_table_can_be_reopened(self) -> None:
         self.save_order()
         self.store._db.execute("DROP TABLE order_submissions")
+        self.store._db.execute("DROP TABLE emergency_stop")
+        self.store._db.execute("PRAGMA user_version = 0")
         self.store.close()
         with closing(OrderIntentStore(self.path)) as reopened:
             self.assertIs(
