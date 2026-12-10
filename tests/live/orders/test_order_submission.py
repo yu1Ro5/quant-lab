@@ -12,6 +12,7 @@ from threading import Barrier, Lock
 from unittest import TestCase
 from unittest.mock import patch
 
+from quant_lab.live.orders.live_trading_gate import LiveTradingPermission
 from quant_lab.live.orders.order_candidate import OrderCandidate, OrderType
 from quant_lab.live.orders.order_intent import (
     OrderIntent,
@@ -156,6 +157,27 @@ class OrderSubmissionTests(TestCase):
         )
         self.assertIsNone(self.store.get_submission(KEY))
         self.assertEqual(self.store.unresolved_submission_keys(), ())
+        self.assertEqual(self.fake.calls, [])
+
+    def test_production_approval_without_enablement_denies_mock_submission(
+        self,
+    ) -> None:
+        self.save_order()
+        permission = LiveTradingPermission(
+            strategy_approved=True, production_approved=True
+        )
+        self.assertIs(
+            submit_order(
+                self.store,
+                KEY,
+                lambda intent: permission.allows_submission(
+                    operationally_ready=allow(intent)
+                ),
+                self.fake,
+            ),
+            SubmissionSkipped.NOT_ALLOWED,
+        )
+        self.assertIsNone(self.store.get_submission(KEY))
         self.assertEqual(self.fake.calls, [])
 
     def test_gate_exception_propagates_without_starting_submission(self) -> None:
