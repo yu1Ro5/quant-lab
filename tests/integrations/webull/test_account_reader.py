@@ -21,6 +21,7 @@ from quant_lab.integrations.webull.account_reader import (
     WebullAccountReader,
     WebullEnvironment,
 )
+from quant_lab.integrations.webull.webull_order_gateway import read_order_detail
 
 
 @dataclass
@@ -84,6 +85,9 @@ def order(order_id: str) -> dict[str, object]:
 
 @dataclass
 class SDK:
+    detail_response: Response | Exception = field(
+        default_factory=lambda: Response(order("order-1"))
+    )
     balance_response: Response | Exception = field(
         default_factory=lambda: Response(balance())
     )
@@ -114,6 +118,11 @@ class SDK:
     ) -> Response:
         return self._respond(
             "open_orders", account_id, pagination_key, self.pages[pagination_key]
+        )
+
+    def get_order_detail(self, account_id: str, client_order_id: str) -> Response:
+        return self._respond(
+            "order_detail", account_id, client_order_id, self.detail_response
         )
 
     def _respond(
@@ -148,6 +157,36 @@ class TestWebullAccountReader(unittest.TestCase):
             client_for_endpoint=self.create_sdk,
             max_order_pages=max_order_pages,
         )
+
+    def test_order_detail_retains_status_and_partial_fill(self) -> None:
+        result = self.reader().read_order_detail("client-order-1")
+        self.assertEqual(result.order_id, "order-1")
+        self.assertEqual(result.status, "SUBMITTED")
+        self.assertEqual(result.filled_quantity, Decimal("0.125"))
+        self.assertEqual(
+            self.sdk.calls, [("order_detail", "only-account", "client-order-1")]
+        )
+
+    def test_missing_or_mismatched_detail_never_confirms_submission(self) -> None:
+        for response, reason, status in (
+            (Response([]), "invalid_response", None),
+            (Response(order("another-order")), "invalid_response", None),
+            (Response({}, 404), "http", 404),
+            (Response({}, 403), "permission", 403),
+            (Response({}, 429), "rate_limit", 429),
+            (TimeoutError(), "transport", None),
+        ):
+            with self.subTest(response=response):
+                self.sdk.calls.clear()
+                self.sdk.detail_response = response
+                with self.assertRaises(AccountReadError) as raised:
+                    read_order_detail(self.sdk.order_v3, "only-account", "client-order-1")
+                self.assertEqual(raised.exception.section, "order_detail")
+                self.assertEqual(raised.exception.reason, reason)
+                self.assertEqual(raised.exception.status_code, status)
+                self.assertEqual(
+                    self.sdk.calls, [("order_detail", "only-account", "client-order-1")]
+                )
 
     def test_empty_and_explicit_zero_for_requested_currency(self) -> None:
         result = self.reader().read()

@@ -20,7 +20,7 @@ _ENDPOINTS = {
     WebullEnvironment.UAT: "jp-openapi-alb.uat.webullbroker.com",
     WebullEnvironment.PRODUCTION: "api.webull.co.jp",
 }
-Section = Literal["balance", "positions", "open_orders"]
+Section = Literal["balance", "positions", "open_orders", "order_detail"]
 Reason = Literal[
     "transport",
     "permission",
@@ -61,6 +61,8 @@ class _AccountAPI(Protocol):
 
 
 class _OrderAPI(Protocol):
+    def get_order_detail(self, account_id: str, client_order_id: str) -> _Response: ...
+
     def list_order_open(
         self, account_id: str, pagination_key: str | None = None
     ) -> _Response: ...
@@ -191,6 +193,15 @@ class WebullAccountReader:
         orders = self._read_open_orders()
         return AccountRead(
             self._environment, account_id, balance_result, position_results, orders
+        )
+
+    def read_order_detail(self, client_order_id: str) -> OpenOrder:
+        """Read a known broker client ID for a single, non-combination order."""
+        # Import here because the gateway shares the reader's response parsing.
+        from . import webull_order_gateway
+
+        return webull_order_gateway.read_order_detail(
+            self._client.order_v3, self._account_id, client_order_id
         )
 
     def _read_open_orders(self) -> tuple[OpenOrderGroup, ...]:
@@ -381,8 +392,9 @@ def _parse_position_item(value: object, account_id: str) -> PositionItem:
     )
 
 
-def _parse_order(value: object, account_id: str) -> OpenOrder:
-    section: Section = "open_orders"
+def _parse_order(
+    value: object, account_id: str, section: Section = "open_orders"
+) -> OpenOrder:
     row = _object(value, section, account_id)
     quantity = _decimal(row.get("total_quantity"), section)
     filled = (
