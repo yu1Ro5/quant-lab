@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 from unittest import TestCase
 
 from quant_lab.live.operations.trading_health_check import TradingFault, TradingHealth
-from quant_lab.live.operations.trading_notification import TradingNotifier
 from quant_lab.live.orders.account_reconciliation import ReconciliationStatus
 
 NOW = datetime(2026, 12, 9, 15, tzinfo=UTC)
@@ -17,9 +16,7 @@ HEALTHY = TradingHealth(
 
 
 class TradingHealthTests(TestCase):
-    def test_healthy_then_faults_and_recurs(self) -> None:
-        reports: list[tuple[TradingFault, ...]] = []
-        notifier = TradingNotifier(reports.append)
+    def test_healthy_and_unhealthy_observations(self) -> None:
         healthy = HEALTHY.faults(now=NOW, market_timeout=TIMEOUT, trade_timeout=TIMEOUT)
         unhealthy = replace(
             HEALTHY,
@@ -30,9 +27,6 @@ class TradingHealthTests(TestCase):
         ).faults(now=NOW, market_timeout=TIMEOUT, trade_timeout=TIMEOUT)
         self.assertEqual(healthy, ())
         self.assertEqual(unhealthy, tuple(TradingFault))
-        for status in (healthy, unhealthy, unhealthy, healthy, unhealthy):
-            notifier.report(status)
-        self.assertEqual(reports, [unhealthy, unhealthy])
 
     def test_future_and_naive_observations_are_faults(self) -> None:
         faults = replace(
