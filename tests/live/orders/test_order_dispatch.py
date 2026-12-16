@@ -4,7 +4,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -468,10 +468,13 @@ class TestOrderDispatcher(TestCase):
         self.assertEqual([request.key for request in self.requests], [second])
 
     def test_result_write_failure_keeps_reservation_and_prevents_retry(self) -> None:
+        database: sqlite3.Connection
+
         def send(request: SubmissionRequest) -> SubmissionOutcome:
+            nonlocal database
             self.requests.append(request)
             # Force the outcome write to fail after the committed start.
-            with sqlite3.connect(self.path) as database:
+            with closing(sqlite3.connect(self.path, autocommit=True)) as database:
                 database.execute("""
                     CREATE TRIGGER fail_outcome BEFORE UPDATE ON order_submissions
                     BEGIN SELECT RAISE(ABORT, 'test write failure'); END
@@ -485,6 +488,8 @@ class TestOrderDispatcher(TestCase):
             ),
             SubmissionOutcome.UNKNOWN,
         )
+        with self.assertRaises(sqlite3.ProgrammingError):
+            database.execute("SELECT 1")
         self.assertIs(
             dispatcher.dispatch(
                 candidate("first"), environment="offline", account_id="cash"
