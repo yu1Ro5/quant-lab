@@ -349,6 +349,34 @@ class TestWebullAccountReader(unittest.TestCase):
             self.sdk.pages = {None: Response(invalid)}
             self.assert_failure("open_orders", "invalid_response")
 
+    def test_detail_requires_quantity_and_validates_method(self) -> None:
+        group = order("order-1")
+        rows = group["orders"]
+        assert isinstance(rows, list)
+        self.sdk.detail_response = Response(group)
+        for method in ("QTY", "AMOUNT"):
+            rows[0]["entrust_type"] = method
+            detail = self.reader().read_order_detail("client-order-1")
+            self.assertEqual(detail.entrust_type, method)
+        rows[0]["entrust_type"] = "OTHER"
+        with self.assertRaises(AccountReadError):
+            self.reader().read_order_detail("client-order-1")
+        del rows[0]["entrust_type"], rows[0]["total_quantity"]
+        with self.assertRaises(AccountReadError):
+            self.reader().read_order_detail("client-order-1")
+
+    def test_invalid_open_quantities_are_not_missing(self) -> None:
+        group = order("1")
+        rows = group["orders"]
+        assert isinstance(rows, list)
+        self.sdk.pages = {None: Response({"data": [group]})}
+        for value in ("0", "-1", "bad", None, "0.1"):
+            rows[0]["total_quantity"] = value
+            self.assert_failure("open_orders", "invalid_response")
+        del rows[0]["total_quantity"]
+        rows[0]["filled_quantity"] = "-1"
+        self.assert_failure("open_orders", "invalid_response")
+
     def test_missing_optional_order_values_remain_unknown(self) -> None:
         group = deepcopy(order("1"))
         trades = group["orders"]

@@ -340,7 +340,12 @@ class TestOpenOrderReconciliation(unittest.TestCase):
         )
         self.assertEqual(
             comparison.unverified_fields,
-            (OrderField.ORDER_TYPE, OrderField.STATUS, OrderField.FILLED_QUANTITY),
+            (
+                OrderField.ORDER_TYPE,
+                OrderField.STATUS,
+                OrderField.FILLED_QUANTITY,
+                OrderField.ENTRUST_TYPE,
+            ),
         )
         self.assertEqual(comparison.differing_fields, ())
         self.assertEqual(
@@ -349,6 +354,14 @@ class TestOpenOrderReconciliation(unittest.TestCase):
             ),
             result,
         )
+
+    def test_explicit_method_is_compared_even_when_quantity_matches(self) -> None:
+        amount = reconcile(with_orders(replace(EXTERNAL, entrust_type="AMOUNT")))
+        self.assertEqual(amount.status, ReconciliationStatus.MISMATCH)
+        self.assertEqual(amount.orders[0].differing_fields, (OrderField.ENTRUST_TYPE,))
+        qty = reconcile(with_orders(replace(EXTERNAL, entrust_type="QTY")))
+        self.assertEqual(qty.status, ReconciliationStatus.MATCH)
+        self.assertIn(OrderField.ENTRUST_TYPE, qty.orders[0].compared_fields)
 
     def test_reports_different_terms_for_the_same_identity(self) -> None:
         external = replace(

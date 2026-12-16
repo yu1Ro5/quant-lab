@@ -75,6 +75,18 @@ class StoppedTradingActionTests(TestCase):
         )
         self.assertTrue(self.store.emergency_stop_active())
 
+    def test_unknown_remainder_denies_cancellation(self) -> None:
+        self.store.activate_emergency_stop()
+        for order in (
+            replace(ORDER, quantity=None),
+            replace(ORDER, filled_quantity=None),
+        ):
+            group = replace(SNAPSHOT.open_orders[0], orders=(order,))
+            with self.subTest(order=order), self.assertRaises(StoppedActionUnavailable):
+                prepare_cancellation(
+                    self.store, replace(SNAPSHOT, open_orders=(group,)), CANCEL
+                )
+
     def test_incorrect_scope_quantity_and_unknown_identity_deny_operations(
         self,
     ) -> None:

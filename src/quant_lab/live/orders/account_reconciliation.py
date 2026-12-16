@@ -41,6 +41,7 @@ class ReconciliationReason(StrEnum):
     NO_INTERNAL_LINK = "no_internal_link"
     REJECTED_SUBMISSION_IS_OPEN = "rejected_submission_is_open"
     ORDER_TERMS_DIFFER = "order_terms_differ"
+    TOTAL_QUANTITY_UNAVAILABLE = "total_quantity_unavailable"
     LIMIT_PRICE_UNAVAILABLE = "limit_price_unavailable"
     NO_MANAGED_POSITIONS = "no_managed_positions"
     AMBIGUOUS_POSITION_IDENTITY = "ambiguous_position_identity"
@@ -58,10 +59,13 @@ class OrderField(StrEnum):
     ORDER_TYPE = "order_type"
     STATUS = "status"
     FILLED_QUANTITY = "filled_quantity"
+    ENTRUST_TYPE = "entrust_type"
 
 
 @dataclass(frozen=True)
 class OrderComparison:
+    """MATCH covers only compared_fields. Unreported terms remain unverified."""
+
     status: ReconciliationStatus
     reason: ReconciliationReason | None = None
     internal: SubmissionRecord | None = None
@@ -436,8 +440,11 @@ def _compare_terms(record: SubmissionRecord, order: OpenOrder) -> OrderCompariso
     terms = {
         OrderField.SYMBOL: candidate.symbol == order.symbol,
         OrderField.SIDE: candidate.direction == order.side,
-        OrderField.TOTAL_QUANTITY: candidate.quantity == order.quantity,
     }
+    if order.quantity is not None:
+        terms[OrderField.TOTAL_QUANTITY] = candidate.quantity == order.quantity
+    if order.entrust_type is not None:
+        terms[OrderField.ENTRUST_TYPE] = order.entrust_type == "QTY"
     if order.limit_price is not None:
         terms[OrderField.LIMIT_PRICE] = candidate.limit_price == order.limit_price
 
@@ -448,6 +455,9 @@ def _compare_terms(record: SubmissionRecord, order: OpenOrder) -> OrderCompariso
     elif differing:
         status = ReconciliationStatus.MISMATCH
         reason = ReconciliationReason.ORDER_TERMS_DIFFER
+    elif order.quantity is None:
+        status = ReconciliationStatus.INDETERMINATE
+        reason = ReconciliationReason.TOTAL_QUANTITY_UNAVAILABLE
     elif candidate.limit_price is not None and order.limit_price is None:
         status = ReconciliationStatus.INDETERMINATE
         reason = ReconciliationReason.LIMIT_PRICE_UNAVAILABLE

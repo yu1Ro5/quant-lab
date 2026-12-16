@@ -10,6 +10,7 @@ from quant_lab.integrations.webull.account_reader import (
 )
 from quant_lab.live.orders.account_reconciliation import (
     OpenOrderReconciliation,
+    OrderField,
     ReconciliationReason,
     ReconciliationStatus,
     reconcile_open_orders,
@@ -116,6 +117,32 @@ class TestAccountReconciliation(unittest.TestCase):
             self.sdk.order_v3.list_order_open.call_args_list,
             [call(ACCOUNT_ID, None), call(ACCOUNT_ID, NEXT_PAGE)],
         )
+
+    def test_missing_total_leaves_only_that_order_indeterminate(self) -> None:
+        row = self.first_page.json.return_value["data"][0]["orders"][0]
+        del row["total_quantity"]
+        row["filled_quantity"] = "1"
+        second_page = response(
+            {"data": [open_order_group("b", "MSFT", "20", "200.50")]}
+        )
+        self.sdk.order_v3.list_order_open.side_effect = [self.first_page, second_page]
+
+        result = self.reconcile(self.reader.read())
+
+        self.assert_order_pages_requested()
+        self.sdk.order_v3.get_order_detail.assert_not_called()
+        self.assertEqual(result.status, ReconciliationStatus.INDETERMINATE)
+        self.assertEqual(
+            result.reasons, (ReconciliationReason.TOTAL_QUANTITY_UNAVAILABLE,)
+        )
+        first, second = result.orders
+        assert first.external is not None
+        self.assertIsNone(first.external.quantity)
+        self.assertIn(OrderField.TOTAL_QUANTITY, first.unverified_fields)
+        self.assertEqual(second.status, ReconciliationStatus.MATCH)
+        assert second.external is not None
+        self.assertIsNone(second.external.entrust_type)
+        self.assertIn(OrderField.ENTRUST_TYPE, second.unverified_fields)
 
     def test_both_pages_match_internal_orders(self) -> None:
         second_page = response(
