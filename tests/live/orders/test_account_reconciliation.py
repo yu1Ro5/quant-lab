@@ -51,6 +51,7 @@ EXTERNAL = OpenOrder(
     Decimal("10.0"),
     Decimal("3"),
     Decimal("100.250"),
+    entrust_type=None,
 )
 GROUP = OpenOrderGroup("client-1", None, "NORMAL", (EXTERNAL,))
 READ = AccountRead(

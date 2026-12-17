@@ -127,7 +127,7 @@ class OpenOrder:
     quantity: Decimal | None
     filled_quantity: Decimal | None
     limit_price: Decimal | None
-    entrust_type: str | None = None
+    entrust_type: str | None
 
 
 @dataclass(frozen=True)

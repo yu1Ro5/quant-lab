@@ -49,6 +49,7 @@ class TradeStateReconciliationTests(TestCase):
             quantity=Decimal("10"),
             filled_quantity=Decimal("3"),
             limit_price=Decimal("100.250"),
+            entrust_type=None,
         )
         read = AccountRead(
             environment,

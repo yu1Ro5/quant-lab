@@ -33,6 +33,7 @@ ORDER = OpenOrder(
     Decimal(3),
     Decimal(1),
     Decimal(25),
+    entrust_type=None,
 )
 POSITION = FlatPosition(
     "position-1",
