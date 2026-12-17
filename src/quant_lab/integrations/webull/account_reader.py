@@ -124,9 +124,10 @@ class OpenOrder:
     symbol: str
     side: str
     status: str
-    quantity: Decimal
+    quantity: Decimal | None
     filled_quantity: Decimal | None
     limit_price: Decimal | None
+    entrust_type: str | None
 
 
 @dataclass(frozen=True)
@@ -396,12 +397,23 @@ def _parse_order(
     value: object, account_id: str, section: Section = "open_orders"
 ) -> OpenOrder:
     row = _object(value, section, account_id)
-    quantity = _decimal(row.get("total_quantity"), section)
+    quantity = (
+        None
+        if section == "open_orders" and "total_quantity" not in row
+        else _decimal(row.get("total_quantity"), section)
+    )
+    entrust_type = _optional_text(row, "entrust_type", section)
+    if entrust_type not in (None, "QTY", "AMOUNT"):
+        raise AccountReadError(section, "invalid_response")
     filled = (
         _decimal(row["filled_quantity"], section) if "filled_quantity" in row else None
     )
     limit = _decimal(row["limit_price"], section) if "limit_price" in row else None
-    if quantity <= 0 or (filled is not None and not 0 <= filled <= quantity):
+    if quantity is not None and quantity <= 0:
+        raise AccountReadError(section, "invalid_response")
+    if filled is not None and (
+        filled < 0 or (quantity is not None and filled > quantity)
+    ):
         raise AccountReadError(section, "invalid_response")
     if limit is not None and limit <= 0:
         raise AccountReadError(section, "invalid_response")
@@ -414,4 +426,5 @@ def _parse_order(
         quantity,
         filled,
         limit,
+        entrust_type,
     )

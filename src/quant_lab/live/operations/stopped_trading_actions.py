@@ -48,10 +48,9 @@ def prepare_cancellation(
         group.combo_type != "NORMAL"
         or len(group.orders) != 1
         or order.status not in {"PENDING", "SUBMITTED", "PARTIAL_FILLED"}
-        or (
-            order.filled_quantity is not None
-            and order.filled_quantity >= order.quantity
-        )
+        or order.quantity is None
+        or order.filled_quantity is None
+        or order.filled_quantity >= order.quantity
     ):
         raise StoppedActionUnavailable("order has no verified cancelable remainder")
     return request
