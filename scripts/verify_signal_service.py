@@ -9,16 +9,23 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import version
 from tempfile import TemporaryDirectory
-from typing import Protocol
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from quant_lab.integrations.webull.market_stream import MarketStream, MarketStreamClient
+from quant_lab.integrations.webull.market_stream import MarketStream
 from quant_lab.integrations.webull.market_subscription import (
     MarketSubscriptionAPI,
     MarketSubscriptionHTTPError,
+)
+from quant_lab.live.operations.stream_probe import (
+    ObservationComplete,
+    ObservationTimeout,
+    ProbeClient,
+)
+from quant_lab.live.operations.stream_probe import (
+    timeout as _timeout,
 )
 from quant_lab.live.signal_service import EvaluationStatus, PositionState, SignalService
 from quant_lab.market_data.five_minute_bars import DEFAULT_GRACE, FiveMinuteBars
@@ -31,28 +38,8 @@ ET = ZoneInfo("America/New_York")
 INTERVAL = pd.Timedelta(minutes=5)
 
 
-class ProbeClient(MarketStreamClient, Protocol):
-    """SDK methods used by the read-only probe."""
-
-    def connect_and_loop_forever(
-        self, *, timeout: float, logger_enable: bool
-    ) -> None: ...
-
-    def socket(self) -> object | None: ...
-
-    def disconnect(self) -> int: ...
-
-
-class ObservationComplete(BaseException):
-    """Leave the synchronous SDK receive loop without invoking SDK retries."""
-
-
 class InsufficientTime(Exception):
     """Registration crossed the last viable start of a window."""
-
-
-class ObservationTimeout(BaseException):
-    """The SDK stopped returning to the polling loop."""
 
 
 def session_at(now: datetime) -> Session | None:
@@ -89,10 +76,6 @@ def show_window(label: str, start: pd.Timestamp, deadline: pd.Timestamp) -> None
         f"end_local={deadline.to_pydatetime().astimezone().isoformat()}",
         flush=True,
     )
-
-
-def _timeout(*_: object) -> None:
-    raise ObservationTimeout
 
 
 def observe(
@@ -279,7 +262,7 @@ def main() -> int:
         if args.preflight:
             return 0
 
-    # Reuse the M4 probe's SDK and Keychain handling only in its CLI modes.
+    # Reuse the M4 probe's SDK and credential handling only in its CLI modes.
     logging.disable(logging.CRITICAL)
     try:
         from scripts.verify_market_data_store import (

@@ -1,6 +1,9 @@
-"""Authenticate a read-only Webull market streaming client on macOS."""
+"""Authenticate a read-only Webull market streaming client on macOS or Linux."""
 
+import getpass
 import subprocess
+import sys
+import warnings
 from pathlib import Path
 from uuid import uuid4
 
@@ -29,7 +32,37 @@ class PreauthenticatedClient(DataStreamingClient):
             raise RuntimeError("Webull authentication must complete before scheduling")
 
 
-def read_credentials():
+def interactive_terminal() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def _prompt_credentials() -> list[str]:
+    if not interactive_terminal():
+        raise SystemExit("FAIL interactive_terminal_required")
+    values = []
+    # getpass otherwise falls back to an echoed read if terminal setup fails.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        for label in KEYCHAIN_SERVICES:
+            try:
+                value = getpass.getpass(f"{label} (入力は非表示): ")
+            except getpass.GetPassWarning, EOFError, OSError:
+                raise SystemExit("FAIL hidden_input_unavailable") from None
+            if not value.strip():
+                raise SystemExit("FAIL empty_credential")
+            values.append(value)
+    return values
+
+
+def read_credentials() -> list[str]:
+    if sys.platform == "linux":
+        return _prompt_credentials()
+    return read_keychain()
+
+
+def read_keychain() -> list[str]:
+    if sys.platform != "darwin":
+        raise SystemExit("FAIL macOS_keychain_unavailable")
     values = []
     for label, service in zip(
         ("app_key", "app_secret"), KEYCHAIN_SERVICES, strict=True
