@@ -10,10 +10,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from quant_lab.integrations.webull.recording_client import create_client, safe_error
+from quant_lab.live.operations import strategy_check
 from quant_lab.live.operations.market_recording import ET, SYMBOL, observe, verify
+from quant_lab.live.signal_service import SignalService
 from quant_lab.market_data.five_minute_bars import DEFAULT_GRACE
 from quant_lab.market_data.market_data_store import MarketDataStore
 from quant_lab.market_data.sessions import regular_session_schedule
+from quant_lab.strategies.entry import Orb
 
 
 def recording_window(day: date) -> tuple[datetime, datetime]:
@@ -76,6 +79,21 @@ def record(day: date, directory: Path) -> int:
         return 1
 
 
+def orb_check_settings() -> strategy_check.CheckSettings:
+    orb = Orb()
+    return strategy_check.CheckSettings(
+        symbol="AAPL",
+        bar_count=7,
+        history_limit=140,
+        directory_name="webull-orb",
+        service=SignalService.for_flat_entry(
+            orb.evaluate_close,
+            strategy_name="orb",
+            settings={"opening_range_minutes": orb.opening_range_minutes},
+        ),
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -95,16 +113,17 @@ def main(argv: list[str] | None = None) -> int:
         "verify-recording", help="Verify a recorded market data database"
     )
     verifier.add_argument("--directory", type=Path, required=True)
-    commands.add_parser(
-        "doctor", help="Check local ORB setup without connecting to Webull"
-    )
-    commands.add_parser("observe", help="Observe today's first seven AAPL RTH bars")
-    commands.add_parser("verify", help="Compare the latest ORB observation after close")
+    checks = {"orb": orb_check_settings}
+    for command, help_text in (
+        ("doctor", "Check local strategy setup without connecting to Webull"),
+        ("observe", "Observe a strategy during a Webull regular session"),
+        ("verify", "Compare a saved strategy observation after close"),
+    ):
+        command_parser = commands.add_parser(command, help=help_text)
+        command_parser.add_argument("strategy", choices=checks)
     args = parser.parse_args(argv)
     if args.command in {"doctor", "observe", "verify"}:
-        from quant_lab.live import orb_cli
-
-        return orb_cli.main(args.command)
+        return strategy_check.run_command(args.command, checks[args.strategy]())
     if args.command == "record":
         previous = logging.root.manager.disable
         logging.disable(logging.CRITICAL)

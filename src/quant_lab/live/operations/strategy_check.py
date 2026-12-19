@@ -1,21 +1,33 @@
-"""Observe the first seven AAPL RTH bars, or compare a saved run after close."""
+"""Check a strategy against Webull regular-session data and compare after close."""
 
 import json
 import logging
+import re
 import select
 import signal
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from importlib.metadata import version
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 from webull.data.quotes.market_data import MarketData  # type: ignore[import-untyped]
 
 from quant_lab.integrations.webull.market_history import WebullMarketHistory, select_m5
 from quant_lab.integrations.webull.market_stream import MarketStream, StreamStatus
-from quant_lab.integrations.webull.recording_client import create_client, safe_error
-from quant_lab.live.operations.market_recording import ET, SYMBOL, MarketDataStreaming
+from quant_lab.integrations.webull.recording_client import (
+    KEYCHAIN_SERVICES,
+    create_client,
+    interactive_terminal,
+    safe_error,
+)
+from quant_lab.live.observation import Observation, StrategyObservation
+from quant_lab.live.operations.market_recording import ET, MarketDataStreaming
 from quant_lab.live.operations.stream_probe import (
     ObservationComplete,
     ObservationTimeout,
@@ -24,18 +36,25 @@ from quant_lab.live.operations.stream_probe import (
 from quant_lab.live.operations.stream_probe import (
     timeout as _timeout,
 )
-from quant_lab.live.orb_observation import INTERVAL, Observation, OrbObservation
-from quant_lab.live.signal_service import DEFAULT_MAX_AGE
+from quant_lab.live.signal_service import SignalService
 from quant_lab.market_data.five_minute_bars import BarResult, complete_from_history
 from quant_lab.market_data.models import Bar, Session
 from quant_lab.market_data.sessions import regular_session_schedule
-from quant_lab.strategies.entry import Orb
 
 ROOT = Path(__file__).resolve().parents[4]
-WINDOWS = 7
-HTTP_LIMIT = 140
+INTERVAL = timedelta(minutes=5)
 LEAD = timedelta(minutes=15)
 SETTLE = timedelta(minutes=30)
+JST = ZoneInfo("Asia/Tokyo")
+
+
+@dataclass(frozen=True)
+class CheckSettings:
+    symbol: str
+    bar_count: int
+    history_limit: int
+    directory_name: str
+    service: SignalService
 
 
 def _values(bar: Bar | None) -> list[float] | None:
@@ -66,10 +85,15 @@ def _record(observed: Observation) -> dict:
     }
 
 
-def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -> dict:
-    end = session.open + WINDOWS * INTERVAL
-    deadline = end + DEFAULT_MAX_AGE
-    observation: OrbObservation | None = None
+def _observe(
+    client: ProbeClient,
+    http: WebullMarketHistory,
+    session: Session,
+    settings: CheckSettings,
+) -> dict:
+    end = session.open + settings.bar_count * INTERVAL
+    deadline = end + settings.service.max_age
+    observation: StrategyObservation | None = None
     rows: list[dict] = []
     ticks = calls = 0
     disconnected = False
@@ -77,7 +101,7 @@ def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -
 
     def lookup(symbol: str, start: pd.Timestamp, stop: pd.Timestamp):
         nonlocal calls
-        if calls >= HTTP_LIMIT:
+        if calls >= settings.history_limit:
             raise RuntimeError("history_request_limit")
         calls += 1
         return http(symbol, start, stop)
@@ -88,7 +112,7 @@ def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -
             ticks += 1
             observation.add_trade(trade)
 
-    stream = MarketStream(client, MarketDataStreaming, [SYMBOL], on_trade)
+    stream = MarketStream(client, MarketDataStreaming, [settings.symbol], on_trade)
     connect = client.on_connect_success
 
     with ThreadPoolExecutor(max_workers=1) as worker:
@@ -100,23 +124,23 @@ def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -
             if observation is None:
                 if now > session.open:
                     raise ObservationTimeout
-                observation = OrbObservation(
-                    SYMBOL,
+                observation = StrategyObservation(
+                    settings.symbol,
                     session,
                     now,
-                    Orb(),
+                    settings.service,
                     lookup,
                     worker.submit,
                 )
                 signal.setitimer(
                     signal.ITIMER_REAL, (deadline - now).total_seconds() + 5
                 )
-                print("REGISTERED AAPL RTH", flush=True)
+                print(f"REGISTERED {settings.symbol} RTH", flush=True)
 
         def polling_select(read, write, exceptional, timeout=None):
             nonlocal disconnected
             if observation is not None:
-                if stream.status(SYMBOL) is StreamStatus.DISCONNECTED:
+                if stream.status(settings.symbol) is StreamStatus.DISCONNECTED:
                     disconnected = True
                     observation.disconnect()
                 for outcome in observation.poll():
@@ -130,7 +154,7 @@ def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -
                         ),
                         flush=True,
                     )
-                if len(rows) == WINDOWS or datetime.now(UTC) >= deadline:
+                if len(rows) == settings.bar_count or datetime.now(UTC) >= deadline:
                     raise ObservationComplete
             return original_select(read, write, exceptional, timeout)
 
@@ -141,7 +165,7 @@ def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -
         try:
             signal.setitimer(signal.ITIMER_REAL, 30)
             client.connect_and_loop_forever(timeout=0.25, logger_enable=False)
-            if len(rows) != WINDOWS:
+            if len(rows) != settings.bar_count:
                 problem = "sdk_loop_ended_early"
         except ObservationComplete:
             pass
@@ -174,19 +198,23 @@ def _observe(client: ProbeClient, http: WebullMarketHistory, session: Session) -
     }
 
 
-def _compare(history: WebullMarketHistory, session: Session, run: dict) -> int:
-    end = session.open + WINDOWS * INTERVAL
-    payload, _ = history.fetch(SYMBOL, session.open, end, count=WINDOWS)
+def _compare(
+    history: WebullMarketHistory, session: Session, run: dict, settings: CheckSettings
+) -> int:
+    end = session.open + settings.bar_count * INTERVAL
+    payload, _ = history.fetch(
+        settings.symbol, session.open, end, count=settings.bar_count
+    )
     failed = False
     incomplete = False
     rows = {row["start"]: row for row in run["bars"]}
-    for i in range(WINDOWS):
+    for i in range(settings.bar_count):
         start = session.open + i * INTERVAL
         stop = start + INTERVAL
         row = rows.get(start.isoformat())
-        candidate = select_m5(payload, SYMBOL, start, stop)
+        candidate = select_m5(payload, settings.symbol, start, stop)
         reference = complete_from_history(
-            BarResult(SYMBOL, start, stop, None, None, ()), candidate
+            BarResult(settings.symbol, start, stop, None, None, ()), candidate
         )
         if candidate is not None and reference.bar is None:
             print(f"FAIL invalid_reference {start.isoformat()}")
@@ -199,11 +227,11 @@ def _compare(history: WebullMarketHistory, session: Session, run: dict) -> int:
             failed = True
         else:
             print(f"PASS ohlcv_match {start.isoformat()} source={row['source']}")
-    complete = _report_run(run)
+    complete = _report_run(run, settings)
     return 1 if failed or complete == 1 else 2 if incomplete or complete == 2 else 0
 
 
-def _report_run(run: dict) -> int:
+def _report_run(run: dict, settings: CheckSettings) -> int:
     if run["problem"]:
         print(f"FAIL {run['problem']}")
         return 1
@@ -216,7 +244,7 @@ def _report_run(run: dict) -> int:
     rows = run["bars"]
     confirmed = (
         run["ticks"] > 0
-        and len(rows) == WINDOWS
+        and len(rows) == settings.bar_count
         and any(row["source"] == "history" for row in rows)
         and all(row["evaluation"] in ("signal", "no_signal") for row in rows)
     )
@@ -227,7 +255,9 @@ def _report_run(run: dict) -> int:
     return 0 if confirmed else 2
 
 
-def _execute(mode: str, day: str, path: Path, sha: str | None) -> int:
+def _execute(
+    mode: str, day: str, path: Path, settings: CheckSettings, sha: str | None
+) -> int:
     now = datetime.now(UTC)
     schedule = regular_session_schedule(day, day)
     if schedule.empty:
@@ -258,7 +288,9 @@ def _execute(mode: str, day: str, path: Path, sha: str | None) -> int:
             print("FAIL different_observation_commit")
             return 1
 
-    with TemporaryDirectory(prefix="quant-lab-webull-orb-token-") as token_dir:
+    with TemporaryDirectory(
+        prefix=f"quant-lab-{settings.directory_name}-token-"
+    ) as token_dir:
         client = create_client(token_dir)
         print(
             "AUTH_START Webullアプリに承認が表示されたら手元で承認してください。",
@@ -267,14 +299,14 @@ def _execute(mode: str, day: str, path: Path, sha: str | None) -> int:
         client.prepare()
         history = WebullMarketHistory(MarketData(client.api_client))
         if mode == "compare":
-            return _compare(history, session, saved)
+            return _compare(history, session, saved, settings)
         if datetime.now(UTC) >= session.open:
             print("FAIL authentication_completed_after_open")
             return 1
         # Reserve the file before subscribing so a second launch cannot race us.
         with path.open("x") as output:
             try:
-                result = _observe(client, history, session)
+                result = _observe(client, history, session, settings)
                 if sha is not None:
                     result["sha"] = sha
                 json.dump(result, output, indent=2)
@@ -282,17 +314,19 @@ def _execute(mode: str, day: str, path: Path, sha: str | None) -> int:
             except BaseException:
                 path.unlink(missing_ok=True)
                 raise
-        return _report_run(result)
+        return _report_run(result, settings)
 
 
-def run(mode: str, day: str, path: Path, *, sha: str | None = None) -> int:
+def run(
+    mode: str, day: str, path: Path, settings: CheckSettings, *, sha: str | None = None
+) -> int:
     previous = logging.root.manager.disable
     logging.disable(logging.CRITICAL)
     try:
         if path.resolve().is_relative_to(ROOT):
             print("FAIL file_must_be_outside_repository")
             return 1
-        return _execute(mode, day, path, sha)
+        return _execute(mode, day, path, settings, sha)
     except KeyboardInterrupt:
         print("UNCONFIRMED cancelled")
         return 130
@@ -301,3 +335,115 @@ def run(mode: str, day: str, path: Path, *, sha: str | None = None) -> int:
         return 1
     finally:
         logging.disable(previous)
+
+
+def _revision() -> str:
+    root = ROOT
+    if not (root / ".git").exists():
+        raise FileNotFoundError
+    return subprocess.check_output(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=root,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        timeout=5,
+    ).strip()
+
+
+def _credentials_ready() -> bool:
+    if sys.platform == "linux":
+        if not interactive_terminal():
+            print("FAIL interactive_terminal_required")
+            return False
+        print(
+            "PASS interactive_terminal 実行時にApp KeyとApp Secretを非表示で入力します"
+        )
+        return True
+    # Query item metadata only. Do not request, capture or print passwords.
+    if sys.platform != "darwin" or not Path("/usr/bin/security").is_file():
+        print("FAIL macOS_keychain_unavailable")
+        return False
+    ready = True
+    for service in KEYCHAIN_SERVICES:
+        result = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s", service],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+        if result.returncode:
+            print(f"FAIL keychain_item_unavailable service={service}")
+            ready = False
+    if ready:
+        print("PASS keychain_items")
+    return ready
+
+
+def _doctor(now: datetime, directory: Path) -> int:
+    schedule = regular_session_schedule(
+        now.date().isoformat(), (now.date() + timedelta(days=14)).isoformat()
+    )
+    upcoming = schedule[schedule["open"] > now].iloc[0]
+    opened = upcoming["open"].tz_convert(JST)
+    print(
+        f"observe_JST={opened - LEAD} open_JST={opened} "
+        f"verify_from_JST={upcoming['close'].tz_convert(JST) + SETTLE}"
+    )
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with TemporaryFile(dir=directory):
+        print(f"PASS output_directory={directory}")
+    ready = _credentials_ready()
+    day = opened.tz_convert(ET).date()
+    path = directory / f"{day}.json"
+    if path.exists() or path.is_symlink():
+        print(f"FAIL observation_file_already_exists file={path}")
+        return 1
+    return int(not ready)
+
+
+def run_command(command: str, settings: CheckSettings) -> int:
+    try:
+        sdk = version("webull-openapi-python-sdk")
+        if sys.version_info[:2] != (3, 14) or sdk != "3.1.2":
+            print("FAIL expected Python 3.14 and Webull SDK 3.1.2")
+            return 1
+        try:
+            sha = _revision()
+        except OSError, subprocess.SubprocessError:
+            print("FAIL git_checkout_required")
+            return 1
+        directory = (Path.home() / ".quant-lab" / settings.directory_name).resolve()
+        if directory.is_relative_to(ROOT):
+            print("FAIL output_must_be_outside_repository")
+            return 1
+        now = datetime.now(ET)
+        if command == "doctor":
+            print(f"PASS Python 3.14 Webull SDK {sdk} sha={sha}")
+            return _doctor(now, directory)
+        if command == "observe":
+            day = now.date().isoformat()
+            path = directory / f"{day}.json"
+            mode = "observe"
+        else:
+            latest = max(
+                (
+                    file
+                    for file in directory.glob("*.json")
+                    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", file.stem)
+                ),
+                default=None,
+            )
+            if latest is None:
+                print("UNCONFIRMED no_saved_observation")
+                return 2
+            path = latest
+            day = path.stem
+            mode = "compare"
+        print(f"session_ET={day} file={path} sha={sha}", flush=True)
+        return run(mode, day, path, settings, sha=sha)
+    except KeyboardInterrupt:
+        print("UNCONFIRMED cancelled")
+        return 130
+    except Exception as exc:
+        print(f"FAIL {safe_error(exc)}")
+        return 1

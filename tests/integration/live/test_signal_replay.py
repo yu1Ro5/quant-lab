@@ -81,10 +81,14 @@ class SignalReplayTests(TestCase):
                 ),
             ),
         )
-        service = SignalService.for_orb(Orb(opening_range_minutes=5))
         with patch.object(
             Orb, "on_close", autospec=True, side_effect=Orb.on_close
         ) as strategy:
+            service = SignalService.for_flat_entry(
+                Orb(5).on_close,
+                strategy_name="orb",
+                settings={"opening_range_minutes": 5},
+            )
             for start, ticks in windows:
                 for received_at, payload in ticks:
                     now = received_at

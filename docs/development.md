@@ -41,7 +41,8 @@ uv run --locked python -m unittest -v tests.integration.live.test_signal_replay
 MacまたはLinuxの同じチェックアウトで、次の3コマンドを順番に実行します。
 接続先は日本向け本番の相場HTTP `api.webull.co.jp` と相場配信
 `data-api.webull.co.jp:8883`（TLS）です。
-AAPLの米国通常取引のみを購読し、寄り付き30分の6本と最初の突破候補1本を観測します。
+CLIの検証設定ではAAPLの米国通常取引を購読し、寄り付きから7本の5分足を観測します。
+ORB戦略は寄り付き30分の6本でレンジを作り、最初の突破候補を7本目の終値で判定します。
 建玉は人工の `FLAT` です。注文、口座照会、通知はありません。
 履歴は観測中最大140回（1足につき最大20回）、引け後の照合は7本を1回で取得します。
 
@@ -57,7 +58,7 @@ AAPLの米国通常取引のみを購読し、寄り付き30分の6本と最初�
 
    ```bash
    uv sync --locked --python 3.14
-   uv run --locked python -m quant_lab.live doctor
+   uv run --locked python -m quant_lab.live doctor orb
    ```
 
    Python・Webull SDKのバージョン、GitのHEAD、保存先への書き込み、
@@ -71,7 +72,7 @@ AAPLの米国通常取引のみを購読し、寄り付き30分の6本と最初�
    `REGISTERED AAPL RTH` が出ます。最長で寄り付き40分後まで観測します。
 
    ```bash
-   uv run --locked python -m quant_lab.live observe
+   uv run --locked python -m quant_lab.live observe orb
    ```
 
    米国東部の日付で `~/.quant-lab/webull-orb/YYYY-MM-DD.json` に結果とコミットSHAを保存します。
@@ -83,7 +84,7 @@ AAPLの米国通常取引のみを購読し、寄り付き30分の6本と最初�
    比較する値は銘柄とUTC区間が一致するRTHの未調整M5のOHLCVです。
 
    ```bash
-   uv run --locked python -m quant_lab.live verify
+   uv run --locked python -m quant_lab.live verify orb
    ```
 
 従来の手動指定も `python -m scripts.verify_webull_history_orb {observe,compare} YYYY-MM-DD /絶対パス/observation.json`

@@ -91,7 +91,9 @@ def observe(
     sdk_ticks = m2_ticks = usable = 0
     outcomes: Counter[str] = Counter()
     issues: Counter[str] = Counter()
-    service = SignalService.for_orb(Orb())
+    service = SignalService.for_flat_entry(
+        Orb().on_close, strategy_name="orb", settings={"opening_range_minutes": 30}
+    )
     problem = None
     disconnected_early = False
 
