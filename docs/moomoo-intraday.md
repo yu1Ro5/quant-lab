@@ -116,6 +116,7 @@ uv run --locked \
 `fetch/probe --output /absolute/path/aapl_5m_2026`は拡張子なしの保存先。
 `chart/compare --dataset /absolute/path/aapl_5m_2026`で同じデータセットを指定する。
 取得元のParquet SHA-256をメタデータと品質報告で検証する。
+保存済みのUTC終了時刻と品質報告の立会日を使い、5分グリッドと欠損を再検証する。
 HTMLは生成時のスナップショットで、データ識別子・取得時刻を表示する。再取得後はchartも再実行する。
 外部比較状態は再取得時に未実施へ戻し、新しいParquetと古い比較結果を混同しない。
 
