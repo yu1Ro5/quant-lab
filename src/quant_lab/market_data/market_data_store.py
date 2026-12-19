@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -11,6 +12,32 @@ import pandas as pd
 
 from .five_minute_bars import BarIssue, BarResult, BarSource, Trade, TradeDisposition
 from .models import Bar, MarketTrade
+
+Receipt = tuple[str, MarketTrade, TradeDisposition | None]
+
+
+def _trades(db: sqlite3.Connection) -> Iterator[Receipt]:
+    for operation, payload in db.execute(
+        "SELECT operation,payload FROM receipts ORDER BY sequence"
+    ):
+        symbol, traded, received, price, size, reason = json.loads(payload)
+        yield (
+            operation,
+            MarketTrade(
+                symbol,
+                datetime.fromisoformat(traded),
+                datetime.fromisoformat(received),
+                Decimal(price),
+                Decimal(size),
+            ),
+            TradeDisposition(reason) if reason else None,
+        )
+
+
+def read_recorded_trades(path: Path) -> Iterator[Receipt]:
+    """Read a completed recording without running the writer's schema setup."""
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        yield from _trades(db)
 
 
 class MarketDataStore:
@@ -57,23 +84,8 @@ class MarketDataStore:
             if row != (payload,):
                 raise ValueError("conflicting receipt operation")
 
-    def trades(self) -> Iterator[tuple[str, MarketTrade, TradeDisposition | None]]:
-
-        for operation, payload in self._db.execute(
-            "SELECT operation,payload FROM receipts ORDER BY sequence"
-        ):
-            symbol, traded, received, price, size, reason = json.loads(payload)
-            yield (
-                operation,
-                MarketTrade(
-                    symbol,
-                    datetime.fromisoformat(traded),
-                    datetime.fromisoformat(received),
-                    Decimal(price),
-                    Decimal(size),
-                ),
-                TradeDisposition(reason) if reason else None,
-            )
+    def trades(self) -> Iterator[Receipt]:
+        return _trades(self._db)
 
     def save_bar(self, result: BarResult) -> None:
         bar = result.bar
