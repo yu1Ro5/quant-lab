@@ -7,6 +7,7 @@ from quant_lab._validation import ConfigError
 from quant_lab.strategies.entry import EntryStrategy, Orb
 
 from .strategies import FixedShares, FixedStop
+from .strategies.entry.sma_cross import SmaCross
 from .strategies.exit import ExitStrategy
 from .strategies.exit.time_exit import TimeExit
 from .strategies.exit.trailing_stop import TrailingStop
@@ -37,6 +38,7 @@ ENTRY: Registry[EntryStrategy] = Registry()
 EXIT: Registry[ExitStrategy] = Registry()
 SIZING: Registry[SizingStrategy] = Registry()
 ENTRY.register("orb", Orb)
+ENTRY.register("sma_cross", SmaCross)
 EXIT.register("fixed_stop", FixedStop)
 EXIT.register("trailing_stop", TrailingStop)
 EXIT.register("time_exit", TimeExit)
