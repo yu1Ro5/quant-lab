@@ -899,7 +899,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=20.0.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "requests", specifier = ">=2.34.2" },
-    { name = "webull-openapi-python-sdk", specifier = "==3.1.3" },
+    { name = "webull-openapi-python-sdk", specifier = "==3.1.2" },
     { name = "yfinance", specifier = ">=1.5.2" },
 ]
 
@@ -1103,7 +1103,7 @@ wheels = [
 
 [[package]]
 name = "webull-openapi-python-sdk"
-version = "3.1.3"
+version = "3.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -1117,9 +1117,9 @@ dependencies = [
     { name = "six" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3b/54/ddde8e57ae920de45971e7e6bd27f110bfa8867d4da917d5ef5f79ca66f9/webull_openapi_python_sdk-3.1.3.tar.gz", hash = "sha256:adb17672564d4b10380bb837a5c3ad6aefc2c81db7da60ae5424a40b8e74da19", size = 120697, upload-time = "2026-12-14T05:39:41.927Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/a5/14b289e09e11c48f498e6b56c6bb0415a11d4a653bae0ee42ca84f38a068/webull_openapi_python_sdk-3.1.2.tar.gz", hash = "sha256:7e869e20cad4469fd6f40e86486725b7b083ecaf749d87dcf3a4f1da1314a402", size = 120396, upload-time = "2026-11-24T11:49:35.501Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/05/97/d12218c866dba85524d622463cd5b76dad71f462233b95c8b9abae7c9e40/webull_openapi_python_sdk-3.1.3-py3-none-any.whl", hash = "sha256:87ff2af8a7d4a39ae40bde40931a7a37a1bb5367653743ea1572bd79052cbd7b", size = 352257, upload-time = "2026-12-14T05:39:40.641Z" },
+    { url = "https://files.pythonhosted.org/packages/43/8b/3efb40f98af911deee6c81c6152cc02b96369a3f06ef21ea250dd830dae8/webull_openapi_python_sdk-3.1.2-py3-none-any.whl", hash = "sha256:a2a798de9013f14ed50114d92da118de7a25728351f76ea72403c1e7152510d2", size = 351998, upload-time = "2026-11-24T11:49:34.181Z" },
 ]
 
 [[package]]
