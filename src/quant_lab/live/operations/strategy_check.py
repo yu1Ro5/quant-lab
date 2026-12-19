@@ -198,8 +198,34 @@ def _observe(
     }
 
 
+def _saved_rows(
+    run: dict, session: Session, settings: CheckSettings
+) -> dict[pd.Timestamp, dict] | None:
+    expected_starts = {session.open + i * INTERVAL for i in range(settings.bar_count)}
+    rows: dict[pd.Timestamp, dict] = {}
+    for row in run["bars"]:
+        if row.get("symbol") != settings.symbol:
+            print("FAIL observation_symbol_mismatch")
+            return None
+        try:
+            start = pd.Timestamp(row.get("start"))
+            stop = pd.Timestamp(row.get("end"))
+        except TypeError, ValueError:
+            print("FAIL invalid_observation_interval")
+            return None
+        if start not in expected_starts or stop != start + INTERVAL or start in rows:
+            print("FAIL invalid_observation_interval")
+            return None
+        rows[start] = row
+    return rows
+
+
 def _compare(
-    history: WebullMarketHistory, session: Session, run: dict, settings: CheckSettings
+    history: WebullMarketHistory,
+    session: Session,
+    run: dict,
+    settings: CheckSettings,
+    rows: dict[pd.Timestamp, dict],
 ) -> int:
     end = session.open + settings.bar_count * INTERVAL
     payload, _ = history.fetch(
@@ -207,11 +233,10 @@ def _compare(
     )
     failed = False
     incomplete = False
-    rows = {row["start"]: row for row in run["bars"]}
     for i in range(settings.bar_count):
         start = session.open + i * INTERVAL
         stop = start + INTERVAL
-        row = rows.get(start.isoformat())
+        row = rows.get(start)
         candidate = select_m5(payload, settings.symbol, start, stop)
         reference = complete_from_history(
             BarResult(settings.symbol, start, stop, None, None, ()), candidate
@@ -287,6 +312,10 @@ def _execute(
         if sha is not None and saved.get("sha") != sha:
             print("FAIL different_observation_commit")
             return 1
+        saved_rows = _saved_rows(saved, session, settings)
+        if saved_rows is None:
+            return 1
+        rows = saved_rows
 
     with TemporaryDirectory(
         prefix=f"quant-lab-{settings.directory_name}-token-"
@@ -299,7 +328,7 @@ def _execute(
         client.prepare()
         history = WebullMarketHistory(MarketData(client.api_client))
         if mode == "compare":
-            return _compare(history, session, saved, settings)
+            return _compare(history, session, saved, settings, rows)
         if datetime.now(UTC) >= session.open:
             print("FAIL authentication_completed_after_open")
             return 1

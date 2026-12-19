@@ -117,13 +117,15 @@ class OrbCliTests(TestCase):
         self.create.assert_not_called()
         self.assertFalse(self.directory.exists())
 
-    def test_observe_then_compare_latest_in_another_session(self):
+    def _observation_and_reference(self):
         bars, reference = [], []
         for i in range(7):
             start = START + timedelta(minutes=15 + i * 5)
             bars.append(
                 dict(
+                    symbol="AAPL",
                     start=start.isoformat(),
+                    end=(start + timedelta(minutes=5)).isoformat(),
                     source="history",
                     skip_reason=None,
                     evaluation="no_signal",
@@ -141,9 +143,12 @@ class OrbCliTests(TestCase):
                     volume=40,
                 )
             )
-        result = dict(
+        return dict(
             date="2026-12-18", problem=None, ticks=10, http_calls=7, bars=bars
-        )
+        ), reference
+
+    def test_observe_then_compare_latest_in_another_session(self):
+        result, reference = self._observation_and_reference()
         with patch.object(strategy_check, "_observe", return_value=result) as observe:
             self.assertEqual(cli.main(["observe", "orb"]), 0)
             self.assertEqual(cli.main(["observe", "orb"]), 1)
@@ -164,6 +169,36 @@ class OrbCliTests(TestCase):
         reference[0]["volume"] = 41
         self.assertEqual(cli.main(["verify", "orb"]), 1)
         self.assertIn("FAIL ohlcv_mismatch", self.output.getvalue())
+        reference[0]["volume"] = 40
+        saved = json.loads(self.path.read_text())
+        saved["bars"].pop(0)
+        self.path.write_text(json.dumps(saved))
+        self.assertEqual(cli.main(["verify", "orb"]), 2)
+        self.assertIn("UNCONFIRMED missing_bar", self.output.getvalue())
+
+    def test_verify_rejects_mismatched_saved_row_before_authentication(self):
+        self.directory.mkdir(parents=True)
+        self.now = START + timedelta(days=1)
+        for field, value, reason in (
+            ("symbol", "MSFT", "observation_symbol_mismatch"),
+            ("start", "2026-12-18T14:31:00+00:00", "invalid_observation_interval"),
+            ("end", "2026-12-18T14:31:00+00:00", "invalid_observation_interval"),
+            ("end", "2026-12-18T14:35:00", "invalid_observation_interval"),
+            ("end", None, "invalid_observation_interval"),
+        ):
+            with self.subTest(field=field, value=value):
+                result, reference = self._observation_and_reference()
+                response = self.api.get_batch_history_bar.return_value
+                response.status_code = 200
+                response.json.return_value = [{"symbol": "AAPL", "result": reference}]
+                result["sha"] = "abc"
+                result["bars"][0][field] = value
+                self.path.write_text(json.dumps(result))
+                self.output.truncate(0)
+                self.output.seek(0)
+                self.assertEqual(cli.main(["verify", "orb"]), 1)
+                self.assertIn(f"FAIL {reason}", self.output.getvalue())
+        self.create.assert_not_called()
 
     def test_reject_corrupt_or_unrelated_run_before_authentication(self):
         self.directory.mkdir(parents=True)
@@ -180,7 +215,7 @@ class OrbCliTests(TestCase):
         self.assertEqual(list(self.directory.iterdir()), [])
         self.now = datetime(2026, 11, 27, 18, 30, tzinfo=UTC)
         (self.directory / "2026-11-27.json").write_text(
-            '{"date":"2026-11-27","sha":"abc"}'
+            '{"date":"2026-11-27","sha":"abc","bars":[]}'
         )
         with patch.object(strategy_check, "_compare", return_value=0):
             self.assertEqual(cli.main(["verify", "orb"]), 0)
