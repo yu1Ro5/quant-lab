@@ -3,23 +3,91 @@
 import hashlib
 import json
 import math
-import select
-import signal
+import time
 from collections import Counter
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as wall_time
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 from webull.data.quotes.market_streaming_data import MarketDataStreaming  # type: ignore[import-untyped,import-not-found]
 
 from quant_lab.integrations.webull.market_stream import MarketStream, StreamStatus
-from quant_lab.integrations.webull.recording_client import safe_error
-from quant_lab.market_data.five_minute_bars import FiveMinuteBars, TradeDisposition
+from quant_lab.integrations.webull.recording_client import create_client, safe_error
+from quant_lab.live.operations.stream_probe import disconnect_stream, run_stream
+from quant_lab.market_data.five_minute_bars import (
+    DEFAULT_GRACE,
+    FiveMinuteBars,
+    TradeDisposition,
+)
 from quant_lab.market_data.market_data_store import MarketDataStore
+from quant_lab.market_data.sessions import regular_session_schedule
 
 ET = ZoneInfo("America/New_York")
 SYMBOL = "AAPL"
+
+
+def recording_window(day: date) -> tuple[datetime, datetime]:
+    schedule = regular_session_schedule(day.isoformat(), day.isoformat())
+    if schedule.empty:
+        raise ValueError("no_regular_session")
+    session = schedule.iloc[0]
+    start = session["open"].to_pydatetime().astimezone(ET) - timedelta(seconds=25)
+    end = (
+        session["close"].to_pydatetime().astimezone(ET)
+        + DEFAULT_GRACE
+        + timedelta(seconds=10)
+    )
+    return start, end
+
+
+def record(day: date, directory: Path) -> int:
+    if version("webull-openapi-python-sdk") != "3.1.2":
+        print("FAIL expected Webull SDK 3.1.2")
+        return 1
+    try:
+        start, end = recording_window(day)
+    except ValueError:
+        print("FAIL no_regular_session")
+        return 1
+    if datetime.now(ET) >= start:
+        print(f"FAIL scheduled_start_in_past start_et={start.isoformat()}")
+        return 1
+    try:
+        directory.mkdir(mode=0o700)
+    except OSError as exc:
+        print(f"FAIL create_output_directory {safe_error(exc)}")
+        return 1
+
+    print(
+        f"symbol={SYMBOL} start_et={start.isoformat()} end_et={end.isoformat()}",
+        flush=True,
+    )
+    try:
+        with TemporaryDirectory(prefix="quant-lab-webull-") as token_dir:
+            client = create_client(token_dir)
+            print(
+                "AUTH_START Webullアプリに承認が出た場合は今操作してください",
+                flush=True,
+            )
+            client.prepare()
+            if datetime.now(ET) >= start:
+                print("FAIL authentication_completed_after_scheduled_start")
+                return 1
+            print("AUTH_OK", flush=True)
+            while (remaining := (start - datetime.now(ET)).total_seconds()) > 0:
+                time.sleep(min(remaining, 1))
+            if (datetime.now(ET) - start).total_seconds() >= 10:
+                print("FAIL scheduled_start_missed")
+                return 1
+            with closing(MarketDataStore(directory / "market.sqlite")) as store:
+                return observe(day, end, client, store, directory)
+    except Exception as exc:
+        print(f"FAIL recording {safe_error(exc)}")
+        return 1
 
 
 class Deadline(BaseException):
@@ -90,7 +158,6 @@ def observe(day, end, client, store, directory, *, immediate=False):
     disconnect_rc = None
     registration_before_open = False
     problem = None
-    original_select = select.select
 
     def on_trade(trade):
         nonlocal m2_ticks
@@ -108,7 +175,8 @@ def observe(day, end, client, store, directory, *, immediate=False):
         nonlocal bars, registration_before_open
         connect(*args)
         if bars is not None or stream.status(SYMBOL) in (
-            StreamStatus.WAITING_FOR_REGISTRATION, StreamStatus.DISCONNECTED
+            StreamStatus.WAITING_FOR_REGISTRATION,
+            StreamStatus.DISCONNECTED,
         ):
             return
         covered_from = datetime.now(UTC)
@@ -132,7 +200,7 @@ def observe(day, end, client, store, directory, *, immediate=False):
         if bars is not None:
             bars.disconnect()
 
-    def poll():
+    def collect():
         if bars is None:
             return
         for result in bars.finalize():
@@ -143,20 +211,23 @@ def observe(day, end, client, store, directory, *, immediate=False):
             reasons = ",".join(issue.value for issue in result.issues) or "-"
             print(f"window_et={window} source={result.source or '-'} reasons={reasons}")
 
-    def polling_select(read, write, exceptional, timeout=None):
-        poll()
+    def poll():
+        collect()
         if datetime.now(ET) >= end:
             raise Deadline
-        return original_select(read, write, exceptional, timeout)
 
     client.on_connect_success = registered
     client.on_quotes_message = counted
     client.on_disconnect = disconnected
-    select.select = polling_select
-    previous_alarm = signal.signal(signal.SIGALRM, stop)
-    signal.alarm(max(1, 5 + math.ceil((end - datetime.now(ET)).total_seconds())))
     try:
-        client.connect_and_loop_forever(timeout=0.25, logger_enable=False)
+        run_stream(
+            client,
+            poll,
+            watchdog_seconds=max(
+                1, 5 + math.ceil((end - datetime.now(ET)).total_seconds())
+            ),
+            on_timeout=stop,
+        )
         problem = "sdk_loop_ended_early"
     except Deadline:
         pass
@@ -168,14 +239,11 @@ def observe(day, end, client, store, directory, *, immediate=False):
             else f"sdk_error {safe_error(exc)}"
         )
     finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous_alarm)
-        select.select = original_select
-        poll()
+        collect()
         remote_rc = disconnect_rc
         try:
-            if client.socket() is not None:
-                print(f"disconnect_request_rc={client.disconnect()}")
+            if (result := disconnect_stream(client)) is not None:
+                print(f"disconnect_request_rc={result}")
         except Exception as exc:
             problem = problem or f"disconnect_error {safe_error(exc)}"
 

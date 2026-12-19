@@ -3,8 +3,6 @@
 import json
 import logging
 import re
-import select
-import signal
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -32,9 +30,9 @@ from quant_lab.live.operations.stream_probe import (
     ObservationComplete,
     ObservationTimeout,
     ProbeClient,
-)
-from quant_lab.live.operations.stream_probe import (
-    timeout as _timeout,
+    disconnect_stream,
+    run_stream,
+    set_watchdog,
 )
 from quant_lab.live.signal_service import SignalService
 from quant_lab.market_data.five_minute_bars import BarResult, complete_from_history
@@ -97,7 +95,6 @@ def _observe(
     rows: list[dict] = []
     ticks = calls = 0
     disconnected = False
-    original_select = select.select
 
     def lookup(symbol: str, start: pd.Timestamp, stop: pd.Timestamp):
         nonlocal calls
@@ -132,12 +129,10 @@ def _observe(
                     lookup,
                     worker.submit,
                 )
-                signal.setitimer(
-                    signal.ITIMER_REAL, (deadline - now).total_seconds() + 5
-                )
+                set_watchdog((deadline - now).total_seconds() + 5)
                 print(f"REGISTERED {settings.symbol} RTH", flush=True)
 
-        def polling_select(read, write, exceptional, timeout=None):
+        def poll():
             nonlocal disconnected
             if observation is not None:
                 if stream.status(settings.symbol) is StreamStatus.DISCONNECTED:
@@ -156,15 +151,11 @@ def _observe(
                     )
                 if len(rows) == settings.bar_count or datetime.now(UTC) >= deadline:
                     raise ObservationComplete
-            return original_select(read, write, exceptional, timeout)
 
         client.on_connect_success = registered
-        previous_alarm = signal.signal(signal.SIGALRM, _timeout)
-        select.select = polling_select
         problem = None
         try:
-            signal.setitimer(signal.ITIMER_REAL, 30)
-            client.connect_and_loop_forever(timeout=0.25, logger_enable=False)
+            run_stream(client, poll, watchdog_seconds=30)
             if len(rows) != settings.bar_count:
                 problem = "sdk_loop_ended_early"
         except ObservationComplete:
@@ -178,12 +169,8 @@ def _observe(
         except Exception as exc:
             problem = safe_error(exc)
         finally:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-            signal.signal(signal.SIGALRM, previous_alarm)
-            select.select = original_select
             try:
-                if client.socket() is not None:
-                    client.disconnect()
+                disconnect_stream(client)
             except Exception as exc:
                 problem = problem or safe_error(exc)
 
