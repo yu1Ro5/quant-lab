@@ -36,62 +36,69 @@ uv run --locked python -m unittest -v tests.integration.live.test_signal_replay
 - HTTPの照会条件や応答変換を変更した場合は、契約に沿う人工応答で確認します。既存の読み取り権限と対象データが利用できる場合は、過去の立会日の履歴APIも時間外に確認します。実応答で確認した項目と未確認の項目を記録します。
 - 再生や時間外確認でデータ品質・互換性の問題が判明した場合は、修正と再検証までマージを保留します。立会中にしか測れない応答遅延、配信の挙動、引け後値との一致は、ライブ有効化の判断材料として記録します。
 
-### AAPLの履歴補完とORBをMacで照合する
+### AAPLの履歴補完とORBをMacとLinuxで照合する
 
-同じコミットの `scripts.verify_webull_history_orb` で観測と照合を行います。
+MacまたはLinuxの同じチェックアウトで、次の3コマンドを順番に実行します。
 接続先は日本向け本番の相場HTTP `api.webull.co.jp` と相場配信
-`data-api.webull.co.jp:8883`（TLS）です。既存のキーチェーン認証を使います。
+`data-api.webull.co.jp:8883`（TLS）です。
 AAPLの米国通常取引のみを購読し、寄り付き30分の6本と最初の突破候補1本を観測します。
 建玉は人工の `FLAT` です。注文、口座照会、通知はありません。
 履歴は観測中最大140回（1足につき最大20回）、引け後の照合は7本を1回で取得します。
 
-1. リポジトリのルートで依存を同期し、検証対象のコミットと米国東部の立会日を指定します。
-   T3 worktreeでは、各シェルで先に `export UV_CACHE_DIR="$PWD/.uv-cache"` を実行します。
+- macOSでは既存のキーチェーンを使用します。
+- Linuxでは手元の対話端末で `observe` と `verify` を実行するたびに、Webull OpenAPIの
+  App Key、App Secretの順に入力し、それぞれEnterで確定します。入力中は文字も記号も表示されません。
+  どちらの値も保存しません。引数・環境変数・パイプでの受け渡しは不要です。
+  端末がない場合や非表示にできない場合、空入力の場合は接続前に停止します。
+  SDKの一時トークンは実行ごとの一時ディレクトリに置き、通常終了時に削除します。
+
+1. 日中にリポジトリのルートで依存を同期し、事前診断します。
+   T3 worktreeでは各シェルで先に `export UV_CACHE_DIR="$PWD/.uv-cache"` を実行します。
 
    ```bash
    uv sync --locked --python 3.14
-   git rev-parse HEAD
-   session_day=2026-12-04 # 実際に観測する米国東部の立会日に置き換える
-   umask 077
-   run_dir=$(mktemp -d "${TMPDIR:-/tmp}/quant-lab-orb.XXXXXX")
-   git rev-parse HEAD > "$run_dir/sha"
+   uv run --locked python -m quant_lab.live doctor
    ```
 
-2. 寄り付き前15分以内に起動し、寄り付きまでに認証と購読を済ませます。
+   Python・Webull SDKのバージョン、GitのHEAD、保存先への書き込み、
+   macOSではキーチェーンの2項目の登録有無、Linuxでは対話端末の有無を確認します。
+   秘密値の入力やWebullへの接続はありません。
+   実際の認証・配信権限は観測時に確認します。次の起動可能時刻（`observe_JST`）、
+   寄り付き（`open_JST`）、照合可能時刻（`verify_from_JST`）は日本時間で表示されます。
+
+2. `observe_JST` から寄り付きまでの15分間に起動し、寄り付きまでに認証と購読を済ませます。
    Webullアプリに承認が表示された場合は手元で承認します。登録が成立すると
    `REGISTERED AAPL RTH` が出ます。最長で寄り付き40分後まで観測します。
 
    ```bash
-   uv run --locked python -m scripts.verify_webull_history_orb observe \
-     "$session_day" "$run_dir/observation.json"
+   uv run --locked python -m quant_lab.live observe
    ```
 
-3. 引け30分後以降に、同じシェルで照合します。途中でシェルを閉じる場合は
-   `run_dir` と `session_day` を控えておきます。比較する値は銘柄とUTC区間が
-   一致するRTHの未調整M5のOHLCVです。
+   米国東部の日付で `~/.quant-lab/webull-orb/YYYY-MM-DD.json` に結果とコミットSHAを保存します。
+   同日の既存ファイルは上書きしません。再試行する場合は既存ファイルを別の場所に退避してください。
+
+3. 引け30分後以降に照合します。ターミナルを開き直しても、保存済みの米国立会日が最新の
+   JSONを選びます。表示された `session_ET` を確認してください。観測時とHEADが異なる場合は
+   接続前に停止します。未コミットの変更はSHAに含まれないため、照合までコードを変更しないでください。
+   比較する値は銘柄とUTC区間が一致するRTHの未調整M5のOHLCVです。
 
    ```bash
-   test "$(git rev-parse HEAD)" = "$(cat "$run_dir/sha")" &&
-     uv run --locked python -m scripts.verify_webull_history_orb compare \
-       "$session_day" "$run_dir/observation.json"
+   uv run --locked python -m quant_lab.live verify
    ```
+
+従来の手動指定も `python -m scripts.verify_webull_history_orb {observe,compare} YYYY-MM-DD /絶対パス/observation.json`
+で利用できます。手動指定の場合は保存先をリポジトリ外にし、観測と照合のコミットを自分で揃えてください。
 
 終了コード0は、実配信の受信、1本以上の履歴補完、7本すべてのORB評価を確認した状態です。
 照合では7本すべての `PASS ohlcv_match` も必要です。`no_signal` は評価成功に含まれます。
 終了コード2の `UNCONFIRMED` は、全足が配信で確定して補完を観測できなかった場合や、
 足の欠損・期限切れなどで確認条件が揃わなかった場合です。終了コード1の `FAIL` は、
 接続失敗、棄却した履歴応答、OHLCVの不一致などです。区間別表示と
-`observation.json` の `source`、`http_received_at`、`issues`、`skip_reason` を確認します。
-JSONは手元の一時ディレクトリに保存し、Gitへ追加しません。
+保存したJSONの `source`、`http_received_at`、`issues`、`skip_reason` を確認します。
+JSONはGitへ追加せず、照合を終えて不要になったら削除します。
 
 中止するには端末で `Ctrl-C` を押します。終了コードは130です。購読の接続を閉じ、
 処理中のHTTPがある場合はSDKのタイムアウトまで終了を待つことがあります。
-照合を終えたら、今回の出力ファイルと一時ディレクトリを削除します。
-
-```bash
-rm -f "$run_dir/observation.json" "$run_dir/sha"
-rmdir "$run_dir"
-```
 
 ## OpenD関連PRの実機確認と保留条件
 

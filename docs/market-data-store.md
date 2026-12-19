@@ -37,8 +37,10 @@ DB は表示したフォルダーの market.sqlite。外部に共有するのは
 
 ## 通常立会を通した記録
 
-定常運用の入口は `python -m quant_lab.live record`。準備済みのMacで、
-WebullのAAPL TICK購読とキーチェーン項目を使う。記録日には米国の取引日を指定する。
+定常運用の入口は `python -m quant_lab.live record`。WebullのAAPL TICK購読を使う。
+以下はキーチェーンを使うMacの例。Linuxでは `caffeinate -is` を外し、対話端末で
+App KeyとApp Secretを毎回非表示で入力する。`verify-recording` に認証は不要。
+記録日には米国の取引日を指定する。
 開始の25秒前に接続を開始し、引け後15秒まで記録する。短縮立会にも対応する。
 予約処理を寄り前に起動し、Webullアプリの承認が出た場合は直ちに操作して
 `AUTH_OK` を確認する。

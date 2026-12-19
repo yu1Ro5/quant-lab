@@ -95,12 +95,24 @@ def main(argv: list[str] | None = None) -> int:
         "verify-recording", help="Verify a recorded market data database"
     )
     verifier.add_argument("--directory", type=Path, required=True)
+    commands.add_parser(
+        "doctor", help="Check local ORB setup without connecting to Webull"
+    )
+    commands.add_parser("observe", help="Observe today's first seven AAPL RTH bars")
+    commands.add_parser("verify", help="Compare the latest ORB observation after close")
     args = parser.parse_args(argv)
+    if args.command in {"doctor", "observe", "verify"}:
+        from quant_lab.live import orb_cli
+
+        return orb_cli.main(args.command)
     if args.command == "record":
         previous = logging.root.manager.disable
         logging.disable(logging.CRITICAL)
         try:
             return record(args.date, args.directory)
+        except KeyboardInterrupt:
+            print("UNCONFIRMED cancelled")
+            return 130
         finally:
             logging.disable(previous)
     try:
