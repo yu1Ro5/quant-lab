@@ -1,6 +1,6 @@
 """実験系の値オブジェクト。価格はUSD、時刻はUTC。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 
@@ -41,8 +41,6 @@ class CompletedTrade:
     entry_price: float
     exit_price: float
     exit_reason: str
-    orb_high: float | None
-    orb_low: float | None
     gross_pnl: float
     commission: float
     slippage: float
@@ -52,6 +50,7 @@ class CompletedTrade:
     sec_fee: float = 0.0
     finra_fee: float = 0.0
     cat_fee: float = 0.0
+    entry_details: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass

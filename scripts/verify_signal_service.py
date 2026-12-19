@@ -2,23 +2,28 @@
 
 import argparse
 import logging
-import select
-import signal
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import version
 from tempfile import TemporaryDirectory
-from typing import Protocol
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from quant_lab.integrations.webull.market_stream import MarketStream, MarketStreamClient
+from quant_lab.integrations.webull.market_stream import MarketStream
 from quant_lab.integrations.webull.market_subscription import (
     MarketSubscriptionAPI,
     MarketSubscriptionHTTPError,
+)
+from quant_lab.live.operations.stream_probe import (
+    ObservationComplete,
+    ObservationTimeout,
+    ProbeClient,
+    disconnect_stream,
+    run_stream,
+    set_watchdog,
 )
 from quant_lab.live.signal_service import EvaluationStatus, PositionState, SignalService
 from quant_lab.market_data.five_minute_bars import DEFAULT_GRACE, FiveMinuteBars
@@ -31,28 +36,8 @@ ET = ZoneInfo("America/New_York")
 INTERVAL = pd.Timedelta(minutes=5)
 
 
-class ProbeClient(MarketStreamClient, Protocol):
-    """SDK methods used by the read-only probe."""
-
-    def connect_and_loop_forever(
-        self, *, timeout: float, logger_enable: bool
-    ) -> None: ...
-
-    def socket(self) -> object | None: ...
-
-    def disconnect(self) -> int: ...
-
-
-class ObservationComplete(BaseException):
-    """Leave the synchronous SDK receive loop without invoking SDK retries."""
-
-
 class InsufficientTime(Exception):
     """Registration crossed the last viable start of a window."""
-
-
-class ObservationTimeout(BaseException):
-    """The SDK stopped returning to the polling loop."""
 
 
 def session_at(now: datetime) -> Session | None:
@@ -91,10 +76,6 @@ def show_window(label: str, start: pd.Timestamp, deadline: pd.Timestamp) -> None
     )
 
 
-def _timeout(*_: object) -> None:
-    raise ObservationTimeout
-
-
 def observe(
     client: ProbeClient,
     subscription_api: Callable[[object], MarketSubscriptionAPI],
@@ -108,7 +89,9 @@ def observe(
     sdk_ticks = m2_ticks = usable = 0
     outcomes: Counter[str] = Counter()
     issues: Counter[str] = Counter()
-    service = SignalService.for_orb(Orb())
+    service = SignalService.for_flat_entry(
+        Orb().on_close, strategy_name="orb", settings={"opening_range_minutes": 30}
+    )
     problem = None
     disconnected_early = False
 
@@ -137,9 +120,7 @@ def observe(
             SYMBOL, covered_from.astimezone(ET).date(), covered_from, clock=clock
         )
         show_window("registered", start, deadline)
-        signal.setitimer(
-            signal.ITIMER_REAL, (deadline - covered_from).total_seconds() + 5
-        )
+        set_watchdog((deadline - covered_from).total_seconds() + 5)
 
     def counted(sdk_client: object, topic: str, payload: object) -> None:
         nonlocal sdk_ticks
@@ -153,7 +134,7 @@ def observe(
         if bars is not None:
             bars.disconnect()
 
-    def polling_select(read, write, exceptional, timeout=None):
+    def poll():
         nonlocal usable
         if bars is not None and window is not None and clock() >= window[1]:
             for result in bars.finalize():
@@ -166,19 +147,12 @@ def observe(
                 outcomes[decision.status.value] += 1
                 issues.update(issue.value for issue in result.issues)
             raise ObservationComplete
-        return original_select(read, write, exceptional, timeout)
 
     client.on_connect_success = registered
     client.on_quotes_message = counted
     client.on_disconnect = disconnected
-    original_select = select.select
-    previous_alarm = signal.signal(signal.SIGALRM, _timeout)
-    select.select = polling_select
     try:
-        signal.setitimer(signal.ITIMER_REAL, 30)
-        # SDK 3.1.2 uses Paho's select loop. Poll between callbacks so the
-        # aggregation sees every receipt delivered by the loop in order.
-        client.connect_and_loop_forever(timeout=0.25, logger_enable=False)
+        run_stream(client, poll, watchdog_seconds=30)
         problem = "sdk_loop_ended_early"
     except ObservationComplete:
         pass
@@ -191,12 +165,8 @@ def observe(
     except Exception as exc:
         problem = f"sdk_error={type(exc).__name__}"
     finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous_alarm)
-        select.select = original_select
         try:
-            if client.socket() is not None:
-                client.disconnect()
+            disconnect_stream(client)
         except Exception as exc:
             problem = problem or f"disconnect_error={type(exc).__name__}"
 
@@ -279,7 +249,7 @@ def main() -> int:
         if args.preflight:
             return 0
 
-    # Reuse the M4 probe's SDK and Keychain handling only in its CLI modes.
+    # Reuse the M4 probe's SDK and credential handling only in its CLI modes.
     logging.disable(logging.CRITICAL)
     try:
         from scripts.verify_market_data_store import (

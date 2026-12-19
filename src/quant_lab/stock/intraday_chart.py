@@ -13,11 +13,11 @@ from typing import Any
 
 import pandas as pd
 
-from quant_lab.integrations.moomoo.intraday import assess
 from quant_lab.integrations.yfinance.daily import yahoo as yahoo
 from quant_lab.market_data.aggregation import aggregate, compare
+from quant_lab.market_data.intraday_quality import assess_regular_m5
 from quant_lab.market_data.storage import publish
-from quant_lab.market_data.us_equity import NY, VALUES, DailyError
+from quant_lab.market_data.us_equity import VALUES, DailyError
 from quant_lab.stock.intraday import DEFAULT, json_bytes
 
 
@@ -32,10 +32,12 @@ def load(base: Path) -> tuple[pd.DataFrame, dict[str, Any], dict[str, Any]]:
             "moomoo", "K_5M", "NONE"):
         raise DailyError("moomoo未調整5分足のメタデータではありません")
     utc = pd.to_datetime(data.datetime, utc=True, errors="raise")
-    raw = data.assign(time_key=utc.dt.tz_convert(NY).dt.strftime("%Y-%m-%d %H:%M:%S"))
-    sessions = [{"time": item["date"], "trade_date_type": "MORNING" if item["expected"] == 42 else "WHOLE"}
-                for item in quality["sessions"]]
-    validated, actual = assess(raw, sessions)
+    # Existing reports store the number of intervals for each session.
+    session_closes = {
+        item["date"]: "13:00" if item["expected"] == 42 else "16:00"
+        for item in quality["sessions"]
+    }
+    validated, actual = assess_regular_m5(data.assign(datetime=utc), session_closes)
     if (len(data) != metadata["count"] or actual["missing_bars"] != quality["missing_bars"]
             or actual["status"] != metadata["quality_status"]):
         raise DailyError("データと品質メタデータが一致しません")

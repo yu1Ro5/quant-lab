@@ -1,5 +1,7 @@
 """entry戦略の差し替えインターフェース。"""
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol
 
 from quant_lab.market_data.models import Bar, Session
@@ -16,3 +18,14 @@ class EntryStrategy(Protocol):
         session.barsは空。未来足や次足価格は参照できない。
         """
         ...
+
+
+@dataclass(frozen=True)
+class EntrySkip:
+    """A strategy decision withheld because required inputs are missing."""
+
+    reason: str
+
+
+type EntryDecision = EntrySignal | EntrySkip | None
+type EntryEvaluator = Callable[[tuple[Bar, ...], Session], EntryDecision]

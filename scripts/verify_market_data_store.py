@@ -18,6 +18,7 @@ from quant_lab.integrations.webull.recording_client import (
 )
 from quant_lab.integrations.webull.recording_client import (
     create_client,
+    read_keychain,
 )
 from quant_lab.integrations.webull.recording_client import (
     read_credentials as read_credentials,
@@ -66,7 +67,7 @@ def main():
         raise SystemExit("FAIL expected Webull SDK 3.1.2")
     if options.check or options.check_keychain:
         if options.check_keychain:
-            read_credentials()
+            read_keychain()
         print(
             "PASS imports" + (" and keychain access" if options.check_keychain else "")
         )

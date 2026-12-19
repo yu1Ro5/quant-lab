@@ -6,7 +6,8 @@ from unittest.mock import Mock
 
 from quant_lab.integrations.webull.market_history import WebullMarketHistory
 from quant_lab.integrations.webull.market_stream import MarketStream
-from quant_lab.live.orb_observation import OrbObservation
+from quant_lab.live.observation import StrategyObservation
+from quant_lab.live.signal_service import SignalService
 from quant_lab.market_data.five_minute_bars import BarIssue, BarSource
 from quant_lab.strategies.entry import Orb
 from scripts.verify_signal_service import session_at
@@ -49,11 +50,15 @@ class HistoryOrbIntegrationTest(TestCase):
         history = WebullMarketHistory(api, clock=lambda: now)
         with ThreadPoolExecutor(max_workers=1) as worker:
             submitted = Mock(side_effect=worker.submit)
-            observation = OrbObservation(
+            observation = StrategyObservation(
                 "AAPL",
                 session,
                 OPEN,
-                Orb(5),
+                SignalService.for_flat_entry(
+                    Orb(5).evaluate_close,
+                    strategy_name="orb",
+                    settings={"opening_range_minutes": 5},
+                ),
                 history,
                 submitted,
                 clock=lambda: now,

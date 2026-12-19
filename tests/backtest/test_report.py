@@ -1,10 +1,13 @@
 """コスト前後の資産系列とHTMLサマリーを検証。"""
 
+import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from quant_lab.backtest.report import equity_figure, write_reports
+from quant_lab.strategies.entry.models import EntrySignal
 
 from .fixtures import candles, configuration, execute
 
@@ -36,6 +39,32 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(list(figure.data[0].x), list(figure.data[1].x))
         self.assertEqual(figure.data[0].y[-1], last["gross_equity"])
         self.assertEqual(figure.data[1].y[-1], last["equity"])
+
+    def test_trade_csv_preserves_orb_columns_and_custom_entry_details(self):
+        class CustomEntry:
+            def on_close(self, history, session):
+                if len(history) == 7:
+                    return EntrySignal({"threshold": 101.0})
+                return None
+
+        for result, details, legacy_values in (
+            (execute(), {"orb_high": 101.0, "orb_low": 99.0}, ("101.0", "99.0")),
+            (execute(entry=CustomEntry()), {"threshold": 101.0}, ("", "")),
+        ):
+            self.assertEqual(result.trades[0].entry_details, details)
+            with tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                write_reports(directory, result, 5000)
+                with (directory / "trades.csv").open(newline="") as handle:
+                    reader = csv.DictReader(handle)
+                    row = next(reader)
+                    self.assertEqual(
+                        reader.fieldnames[10:14],
+                        ["exit_reason", "orb_high", "orb_low", "gross_pnl"],
+                    )
+                    self.assertEqual(reader.fieldnames[-1], "entry_details")
+                    self.assertEqual((row["orb_high"], row["orb_low"]), legacy_values)
+                    self.assertEqual(json.loads(row["entry_details"]), details)
 
     def test_summary_precedes_chart_and_handles_zero_trades(self):
         for flat in [False, True]:

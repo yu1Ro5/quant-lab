@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 
 from quant_lab.live.signal_service import (
-    DEFAULT_MAX_AGE,
     Evaluation,
     PositionState,
     SignalService,
@@ -24,11 +23,9 @@ from quant_lab.market_data.five_minute_bars import (
     complete_from_history,
 )
 from quant_lab.market_data.models import Session
-from quant_lab.strategies.entry import Orb
 
 FIRST_LOOKUP = timedelta(seconds=10)
 RETRY_DELAY = timedelta(seconds=15)
-INTERVAL = timedelta(minutes=5)
 
 
 HistoryLookup = Callable[[str, pd.Timestamp, pd.Timestamp], HistoryReply]
@@ -65,7 +62,7 @@ class _Pending:
         )
 
 
-class OrbObservation:
+class StrategyObservation:
     """Serialize trades and polling on the consumer. Submit HTTP on a dedicated worker."""
 
     def __init__(
@@ -73,7 +70,7 @@ class OrbObservation:
         symbol: str,
         session: Session,
         covered_from: datetime,
-        orb: Orb,
+        service: SignalService,
         lookup: HistoryLookup,
         submit: SubmitLookup,
         *,
@@ -83,14 +80,10 @@ class OrbObservation:
             symbol, date.fromisoformat(session.date), covered_from, clock=clock
         )
         self._session = session
-        self._service = SignalService.for_orb(orb)
+        self._service = service
         self._clock = clock
         self._lookup = lookup
         self._submit = submit
-        self._opening = tuple(
-            session.open + i * INTERVAL for i in range(orb.opening_range_minutes // 5)
-        )
-        self._cutoff = self._opening[-1] + INTERVAL
         self._pending: dict[pd.Timestamp, _Pending] = {}
         self._usable: dict[pd.Timestamp, BarResult] = {}
         self._inflight: tuple[_Pending, Future[HistoryReply]] | None = None
@@ -114,7 +107,7 @@ class OrbObservation:
         now = pd.Timestamp(self._clock())
         for start, pending in tuple(self._pending.items()):
             result = pending.result
-            if now >= result.end + DEFAULT_MAX_AGE:
+            if now >= result.end + self._service.max_age:
                 if pending.last_issue is not None:
                     result = self._with_issue(result, pending.last_issue)
                 outcomes.append(
@@ -125,7 +118,7 @@ class OrbObservation:
         for result in self._bars.finalize():
             if result.bar is not None:
                 outcomes.append(self._evaluate(Observation(result), self._clock()))
-            elif now >= result.end + DEFAULT_MAX_AGE:
+            elif now >= result.end + self._service.max_age:
                 outcomes.append(Observation(result, skip_reason="history_deadline"))
             else:
                 self._pending[result.start] = _Pending(
@@ -136,7 +129,7 @@ class OrbObservation:
             now = pd.Timestamp(self._clock())
             for pending in self._pending.values():
                 result = pending.result
-                if pending.next_lookup <= now < result.end + DEFAULT_MAX_AGE:
+                if pending.next_lookup <= now < result.end + self._service.max_age:
                     pending.attempts += 1
                     self._inflight = (
                         pending,
@@ -176,7 +169,7 @@ class OrbObservation:
         pending.last_issue = issue
         now = pd.Timestamp(self._clock())
         finished = pd.Timestamp(pending.received_at or now)
-        if max(now, finished) >= original.end + DEFAULT_MAX_AGE:
+        if max(now, finished) >= original.end + self._service.max_age:
             return None
 
         if completed.bar is not None:
@@ -197,14 +190,12 @@ class OrbObservation:
 
     def _evaluate(self, observation: Observation, now: datetime) -> Observation:
         result = observation.result
-        if now >= result.end + DEFAULT_MAX_AGE:
+        if now >= result.end + self._service.max_age:
             return replace(observation, skip_reason="stale")
-        if result.start >= self._cutoff and any(
-            start not in self._usable for start in self._opening
-        ):
-            return replace(observation, skip_reason="opening_range_missing")
         evaluation = self._service.evaluate(
             result, self._session, PositionState.FLAT, now, tuple(self._usable.values())
         )
+        if evaluation.skip_reason is not None:
+            return replace(observation, skip_reason=evaluation.skip_reason)
         self._usable[result.start] = result
         return replace(observation, evaluation=evaluation)

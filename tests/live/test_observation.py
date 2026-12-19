@@ -5,7 +5,8 @@ from decimal import Decimal
 
 import pandas as pd
 
-from quant_lab.live.orb_observation import OrbObservation
+from quant_lab.live.observation import StrategyObservation
+from quant_lab.live.signal_service import SignalService
 from quant_lab.market_data.five_minute_bars import (
     BarIssue,
     BarSource,
@@ -41,13 +42,17 @@ class OrbObservationTest(unittest.TestCase):
         self.worker = ControlledWorker()
         self.reply = None
         self.error = None
-        self.observation = OrbObservation(
+        self.observation = StrategyObservation(
             "AAPL",
             Session(
                 "2026-12-03", self.start, self.start + timedelta(hours=6, minutes=30)
             ),
             self.start,
-            Orb(5),
+            SignalService.for_flat_entry(
+                Orb(5).evaluate_close,
+                strategy_name="orb",
+                settings={"opening_range_minutes": 5},
+            ),
             self.lookup,
             self.worker.submit,
             clock=lambda: self.now,
