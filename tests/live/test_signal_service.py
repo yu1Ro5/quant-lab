@@ -31,7 +31,11 @@ NOW = BREAKOUT.end + pd.Timedelta(seconds=5)
 
 class SignalServiceTests(TestCase):
     def setUp(self) -> None:
-        self.orb = SignalService.for_orb(Orb(opening_range_minutes=5))
+        self.orb = SignalService.for_flat_entry(
+            Orb(5).evaluate_close,
+            strategy_name="orb",
+            settings={"opening_range_minutes": 5},
+        )
         self.strategy = Mock(return_value=None)
         self.service = SignalService(self.strategy, strategy_name="test", settings={})
 
@@ -53,7 +57,10 @@ class SignalServiceTests(TestCase):
         self.assertEqual(signal.session, SESSION)
         self.assertEqual(signal.max_age, timedelta(minutes=5))
         self.assertEqual(dict(signal.reasons), {"orb_high": 102, "orb_low": 99})
-        self.assertRegex(signal.signal_id, r"^[0-9a-f]{64}$")
+        self.assertEqual(
+            signal.signal_id,
+            "df30520c8d7b69e98232176f3d5e5b8150c9e614075e29d90ea862a48c86535d",
+        )
 
     def test_pending_stale_and_future_do_not_call_strategy(self) -> None:
         pending = replace(CURRENT, bar=None, source=None, issues=(BarIssue.NO_TRADES,))
@@ -133,7 +140,9 @@ class SignalServiceTests(TestCase):
         first = self.orb.evaluate(
             CURRENT, SESSION, PositionState.FLAT, NOW, (PREVIOUS,)
         )
-        other = SignalService.for_orb(Orb(opening_range_minutes=5))
+        other = SignalService.for_flat_entry(
+            Orb(5).on_close, strategy_name="orb", settings={"opening_range_minutes": 5}
+        )
         second = other.evaluate(CURRENT, SESSION, PositionState.FLAT, NOW, (PREVIOUS,))
         self.assertEqual(first, second)
         later = other.evaluate(

@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from quant_lab.live import cli
+from quant_lab.live.operations import market_recording
 
 
 class MarketRecordingCliTests(unittest.TestCase):
@@ -15,7 +16,7 @@ class MarketRecordingCliTests(unittest.TestCase):
             (date(2026, 11, 27), "09:29:35-05:00", "13:00:15-05:00"),
         ):
             with self.subTest(day=day):
-                window = cli.recording_window(day)
+                window = market_recording.recording_window(day)
                 self.assertEqual(
                     [ts.isoformat() for ts in window],
                     [f"{day}T{start}", f"{day}T{end}"],
@@ -23,14 +24,14 @@ class MarketRecordingCliTests(unittest.TestCase):
 
     def test_record_runs_until_close_and_refuses_to_reuse_output(self) -> None:
         day = date(2026, 12, 2)
-        start, end = cli.recording_window(day)
-        before_start = datetime(2026, 12, 2, 9, 28, tzinfo=cli.ET)
+        start, end = market_recording.recording_window(day)
+        before_start = datetime(2026, 12, 2, 9, 28, tzinfo=market_recording.ET)
         with (
             TemporaryDirectory() as tmp,
-            patch.object(cli, "datetime") as clock,
-            patch.object(cli.time, "sleep"),
-            patch.object(cli, "create_client") as create_client,
-            patch.object(cli, "observe", return_value=0) as observe,
+            patch.object(market_recording, "datetime") as clock,
+            patch.object(market_recording.time, "sleep"),
+            patch.object(market_recording, "create_client") as create_client,
+            patch.object(market_recording, "observe", return_value=0) as observe,
         ):
             directory = Path(tmp) / "recording"
             clock.now.side_effect = [
@@ -49,15 +50,15 @@ class MarketRecordingCliTests(unittest.TestCase):
             self.assertEqual(args[:3], (day, end, create_client.return_value))
             self.assertEqual(args[4], directory)
             self.assertTrue((directory / "market.sqlite").is_file())
-            self.assertEqual(cli.record(day, directory), 1)
+            self.assertEqual(market_recording.record(day, directory), 1)
             create_client.assert_called_once()
 
     def test_holiday_does_not_open_live_connection(self) -> None:
         with (
             TemporaryDirectory() as tmp,
-            patch.object(cli, "create_client") as create_client,
+            patch.object(market_recording, "create_client") as create_client,
         ):
             directory = Path(tmp) / "recording"
-            self.assertEqual(cli.record(date(2026, 12, 25), directory), 1)
+            self.assertEqual(market_recording.record(date(2026, 12, 25), directory), 1)
             self.assertFalse(directory.exists())
             create_client.assert_not_called()

@@ -12,11 +12,10 @@ import pandas as pd
 
 from quant_lab.market_data.five_minute_bars import BarResult
 from quant_lab.market_data.models import Bar, Session
-from quant_lab.strategies.entry import Orb
-from quant_lab.strategies.entry.models import EntrySignal
+from quant_lab.strategies.entry.base import EntryDecision, EntryEvaluator, EntrySkip
 
 DEFAULT_MAX_AGE = timedelta(minutes=5)
-Strategy = Callable[[tuple[Bar, ...], Session, "PositionState"], EntrySignal | None]
+Strategy = Callable[[tuple[Bar, ...], Session, "PositionState"], EntryDecision]
 Setting = str | int | float | bool
 
 
@@ -31,6 +30,7 @@ class EvaluationStatus(StrEnum):
     FUTURE = "future"
     NO_SIGNAL = "no_signal"
     SIGNAL = "signal"
+    SKIPPED = "skipped"
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,7 @@ class Evaluation:
     evaluated_at: pd.Timestamp
     input_bar: BarResult
     signal: SignalRecord | None = None
+    skip_reason: str | None = None
 
 
 def _bar_values(bar: Bar) -> tuple[str, str, float, float, float, float, float]:
@@ -92,22 +93,28 @@ class SignalService:
         self._max_age = max_age
 
     @classmethod
-    def for_orb(
-        cls, orb: Orb, *, max_age: timedelta = DEFAULT_MAX_AGE
+    def for_flat_entry(
+        cls,
+        evaluate_close: EntryEvaluator,
+        *,
+        strategy_name: str,
+        settings: Mapping[str, Setting],
+        max_age: timedelta = DEFAULT_MAX_AGE,
     ) -> "SignalService":
         def entry(
             history: tuple[Bar, ...], session: Session, position: PositionState
-        ) -> EntrySignal | None:
+        ) -> EntryDecision:
             if position is PositionState.FLAT:
-                return orb.on_close(history, session)
+                return evaluate_close(history, session)
             return None
 
         return cls(
-            entry,
-            strategy_name="orb",
-            settings={"opening_range_minutes": orb.opening_range_minutes},
-            max_age=max_age,
+            entry, strategy_name=strategy_name, settings=settings, max_age=max_age
         )
+
+    @property
+    def max_age(self) -> timedelta:
+        return self._max_age
 
     def evaluate(
         self,
@@ -148,6 +155,14 @@ class SignalService:
         decision = self._strategy(bars, session, position)
         if decision is None:
             return Evaluation(EvaluationStatus.NO_SIGNAL, evaluated_at, result)
+
+        if isinstance(decision, EntrySkip):
+            return Evaluation(
+                EvaluationStatus.SKIPPED,
+                evaluated_at,
+                result,
+                skip_reason=decision.reason,
+            )
 
         reasons = tuple(sorted(decision.details.items()))
         # Identify the economic decision independently of when it was evaluated

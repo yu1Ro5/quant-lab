@@ -29,9 +29,20 @@ def write_reports(
         metrics["input_sha256"] = quality["dataset_sha256"]
         metrics["input_metadata_sha256"] = quality["metadata_sha256"]
     columns = [f.name for f in fields(CompletedTrade)]
-    pd.DataFrame([asdict(t) for t in result.trades], columns=columns).to_csv(
-        directory / "trades.csv", index=False
-    )
+    legacy_index = columns.index("exit_reason") + 1
+    columns[legacy_index:legacy_index] = ["orb_high", "orb_low"]
+    rows = []
+    for trade in result.trades:
+        details = trade.entry_details
+        rows.append(
+            dict(
+                asdict(trade),
+                orb_high=details.get("orb_high"),
+                orb_low=details.get("orb_low"),
+                entry_details=json.dumps(details, ensure_ascii=False, sort_keys=True),
+            )
+        )
+    pd.DataFrame(rows, columns=columns).to_csv(directory / "trades.csv", index=False)
     (directory / "metrics.json").write_text(
         json.dumps(
             metrics,

@@ -10,7 +10,9 @@ from tests.live.test_signal_service import CURRENT, NOW, PREVIOUS, SESSION
 
 class OrderCandidateTests(TestCase):
     def setUp(self) -> None:
-        service = SignalService.for_orb(Orb(opening_range_minutes=5))
+        service = SignalService.for_flat_entry(
+            Orb(5).on_close, strategy_name="orb", settings={"opening_range_minutes": 5}
+        )
         signal = service.evaluate(
             CURRENT, SESSION, PositionState.FLAT, NOW, (PREVIOUS,)
         ).signal

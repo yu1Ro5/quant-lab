@@ -100,8 +100,6 @@ class SimulationBroker:
             p.entry_price,
             price,
             reason,
-            p.signal.details.get("orb_high"),
-            p.signal.details.get("orb_low"),
             gross,
             commission,
             slippage,
@@ -111,4 +109,5 @@ class SimulationBroker:
             sec,
             finra,
             cat,
+            entry_details=dict(p.signal.details),
         )

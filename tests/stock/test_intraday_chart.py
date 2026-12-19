@@ -120,6 +120,36 @@ const click=async id=>{elements[id].events.click();await new Promise(setImmediat
             with self.assertRaisesRegex(ValueError, "ハッシュ"):
                 intraday_chart.load(base)
 
+    def test_load_validates_legacy_short_session_from_saved_utc_timestamps(self) -> None:
+        day = "2026-11-27"
+        times = pd.date_range(f"{day} 14:35", f"{day} 18:00", freq="5min", tz="UTC")
+        frame = pd.DataFrame(dict(datetime=times.delete(1), open=100, high=102,
+                                  low=99, close=101, volume=10))
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp) / "aapl"
+            for shifted in (False, True):
+                with self.subTest(shifted=shifted):
+                    data = frame.copy()
+                    if shifted:
+                        data["datetime"] += pd.Timedelta(milliseconds=1)
+                    content = data.to_parquet(index=False)
+                    digest = hashlib.sha256(content).hexdigest()
+                    metadata = dict(source="moomoo", ktype="K_5M", autype="NONE",
+                                    count=41, quality_status="needs_review",
+                                    dataset_sha256=digest)
+                    quality = dict(dataset_sha256=digest, missing_bars=1,
+                                   sessions=[dict(date=day, expected=42)])
+                    publish(base, {".parquet": content, "_metadata.json": json_bytes(metadata),
+                                   "_quality.json": json_bytes(quality)})
+                    if shifted:
+                        with self.assertRaisesRegex(ValueError, "5分グリッド|時刻順序"):
+                            intraday_chart.load(base)
+                    else:
+                        loaded, _, report = intraday_chart.load(base)
+                        self.assertEqual(len(loaded), 41)
+                        self.assertEqual(report["sessions"][0]["missing"],
+                                         ["2026-11-27T09:40:00-05:00"])
+
     def test_figure_uses_eastern_axis_and_embedded_html(self) -> None:
         data, quality = assess(bars("2026-11-16"),
                                 [{"time": "2026-11-16", "trade_date_type": "WHOLE"}])
