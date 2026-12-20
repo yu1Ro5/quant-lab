@@ -1,8 +1,8 @@
 import json
 import subprocess
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
-from importlib.metadata import PackageNotFoundError
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -97,12 +97,21 @@ class OrbCliTests(TestCase):
             security.assert_not_called()
         self.create.assert_not_called()
 
-    def test_missing_sdk_stops_before_client_creation(self):
-        with patch.object(strategy_check, "version", side_effect=PackageNotFoundError):
-            self.assertEqual(cli.main(["doctor", "orb"]), 1)
-            self.assertEqual(cli.main(["observe", "orb"]), 1)
-        self.assertIn("PackageNotFoundError", self.output.getvalue())
-        self.create.assert_not_called()
+    def test_missing_sdk_stops_cli_import(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys\n"
+                'sys.modules["webull"] = None\n'
+                "from quant_lab.live import cli\n",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("ModuleNotFoundError: No module named 'webull", result.stderr)
 
     def test_wrong_python_stops_before_client_creation(self):
         with patch("sys.version_info", (3, 13)):
