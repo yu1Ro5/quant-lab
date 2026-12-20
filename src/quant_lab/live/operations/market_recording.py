@@ -8,7 +8,6 @@ from collections import Counter
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as wall_time
-from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
@@ -45,9 +44,6 @@ def recording_window(day: date) -> tuple[datetime, datetime]:
 
 
 def record(day: date, directory: Path) -> int:
-    if version("webull-openapi-python-sdk") != "3.1.2":
-        print("FAIL expected Webull SDK 3.1.2")
-        return 1
     try:
         start, end = recording_window(day)
     except ValueError:

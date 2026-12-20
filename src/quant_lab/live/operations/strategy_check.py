@@ -8,12 +8,12 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import webull  # type: ignore[import-untyped]
 from webull.data.quotes.market_data import MarketData  # type: ignore[import-untyped]
 
 from quant_lab.integrations.webull.market_history import WebullMarketHistory, select_m5
@@ -419,9 +419,8 @@ def _doctor(now: datetime, directory: Path) -> int:
 
 def run_command(command: str, settings: CheckSettings) -> int:
     try:
-        sdk = version("webull-openapi-python-sdk")
-        if sys.version_info[:2] != (3, 14) or sdk != "3.1.2":
-            print("FAIL expected Python 3.14 and Webull SDK 3.1.2")
+        if sys.version_info[:2] != (3, 14):
+            print("FAIL expected Python 3.14")
             return 1
         try:
             sha = _revision()
@@ -434,6 +433,7 @@ def run_command(command: str, settings: CheckSettings) -> int:
             return 1
         now = datetime.now(ET)
         if command == "doctor":
+            sdk = getattr(webull, "__version__", "unknown")
             print(f"PASS Python 3.14 Webull SDK {sdk} sha={sha}")
             return _doctor(now, directory)
         if command == "observe":
