@@ -2,6 +2,7 @@ import json
 import subprocess
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
+from importlib.metadata import PackageNotFoundError
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -96,11 +97,22 @@ class OrbCliTests(TestCase):
             security.assert_not_called()
         self.create.assert_not_called()
 
-    @patch("sys.platform", "darwin")
-    def test_wrong_sdk_or_missing_keychain(self):
-        with patch.object(strategy_check, "version", return_value="3.1.1"):
+    def test_missing_sdk_stops_before_client_creation(self):
+        with patch.object(strategy_check, "version", side_effect=PackageNotFoundError):
             self.assertEqual(cli.main(["doctor", "orb"]), 1)
             self.assertEqual(cli.main(["observe", "orb"]), 1)
+        self.assertIn("PackageNotFoundError", self.output.getvalue())
+        self.create.assert_not_called()
+
+    def test_wrong_python_stops_before_client_creation(self):
+        with patch("sys.version_info", (3, 13)):
+            self.assertEqual(cli.main(["doctor", "orb"]), 1)
+            self.assertEqual(cli.main(["observe", "orb"]), 1)
+        self.assertIn("FAIL expected Python 3.14", self.output.getvalue())
+        self.create.assert_not_called()
+
+    @patch("sys.platform", "darwin")
+    def test_missing_keychain(self):
         with patch.object(Path, "is_file", return_value=False):
             self.assertEqual(cli.main(["doctor", "orb"]), 1)
         self.create.assert_not_called()

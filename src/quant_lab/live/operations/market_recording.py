@@ -45,9 +45,7 @@ def recording_window(day: date) -> tuple[datetime, datetime]:
 
 
 def record(day: date, directory: Path) -> int:
-    if version("webull-openapi-python-sdk") != "3.1.2":
-        print("FAIL expected Webull SDK 3.1.2")
-        return 1
+    version("webull-openapi-python-sdk")
     try:
         start, end = recording_window(day)
     except ValueError:

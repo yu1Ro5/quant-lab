@@ -260,14 +260,12 @@ def main() -> int:
             safe_error,
         )
 
-        if version("webull-openapi-python-sdk") != "3.1.2":
-            print("FAIL expected Webull SDK 3.1.2")
-            return 1
+        sdk = version("webull-openapi-python-sdk")
     except Exception as exc:
         print(f"FAIL sdk_import={type(exc).__name__}")
         return 1
     if args.check_sdk:
-        print("PASS Webull SDK 3.1.2 imports")
+        print(f"PASS Webull SDK {sdk} imports")
         return 0
 
     assert session is not None

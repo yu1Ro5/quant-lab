@@ -63,8 +63,7 @@ def main():
         except Exception as exc:
             print(f"FAIL incomplete_or_unreadable_run {safe_error(exc)}")
             return 1
-    if version("webull-openapi-python-sdk") != "3.1.2":
-        raise SystemExit("FAIL expected Webull SDK 3.1.2")
+    version("webull-openapi-python-sdk")
     if options.check or options.check_keychain:
         if options.check_keychain:
             read_keychain()

@@ -420,8 +420,8 @@ def _doctor(now: datetime, directory: Path) -> int:
 def run_command(command: str, settings: CheckSettings) -> int:
     try:
         sdk = version("webull-openapi-python-sdk")
-        if sys.version_info[:2] != (3, 14) or sdk != "3.1.2":
-            print("FAIL expected Python 3.14 and Webull SDK 3.1.2")
+        if sys.version_info[:2] != (3, 14):
+            print("FAIL expected Python 3.14")
             return 1
         try:
             sha = _revision()
