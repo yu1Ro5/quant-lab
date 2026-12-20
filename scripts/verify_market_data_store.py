@@ -6,7 +6,6 @@ import time
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from datetime import time as wall_time
-from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -63,8 +62,6 @@ def main():
         except Exception as exc:
             print(f"FAIL incomplete_or_unreadable_run {safe_error(exc)}")
             return 1
-    if version("webull-openapi-python-sdk") != "3.1.2":
-        raise SystemExit("FAIL expected Webull SDK 3.1.2")
     if options.check or options.check_keychain:
         if options.check_keychain:
             read_keychain()

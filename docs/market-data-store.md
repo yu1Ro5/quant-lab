@@ -10,7 +10,7 @@
 
 ## Mac での予約観測
 
-作業ツリーのルートで実行する。macOS の caffeinate、uv、Python 3.14、SDK 3.1.2、既存のキーチェーン項目と AAPL TICK の購読権限が前提。Mac を充電につなぎ、ふたとターミナルを開けておく。画面消灯は可。Ctrl-C で中止する。
+作業ツリーのルートで実行する。macOS の caffeinate、uv、Python 3.14、ロック済みのWebull SDK（3.1.3）、既存のキーチェーン項目と AAPL TICK の購読権限が前提。Mac を充電につなぎ、ふたとターミナルを開けておく。画面消灯は可。Ctrl-C で中止する。
 
 ```zsh
 M4_DAY=2026-12-02
