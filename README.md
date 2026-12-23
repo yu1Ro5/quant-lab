@@ -70,6 +70,7 @@ uv run python -m quant_lab.backtest --config configs/experiments/aapl_orb_30m.ya
 - [米国株バックテスト](docs/backtest-us.md): YAML設定、戦略の追加、約定モデル、結果と再現性、Exit比較
 - [日本株バックテストMVP](docs/backtest-japanese-mvp.md): 入力仕様とサンプルデータの再生成
 - [5分足の品質判定](docs/backtest-data-quality.md): 品質検査と ready 判定の根拠
+- [米国株5分足の検証データセット（V2）](docs/validation-dataset-v2.md) に期間、品質判定、再検査手順を記載。
 - [moomooの日足取得](docs/moomoo-daily.md) / [米国株5分足取得](docs/moomoo-intraday.md)
 - [moomoo OpenAPI動作確認](docs/moomoo-openapi-verification.md): 動作確認の記録と利用方針
 - [開発・検証ガイド](docs/development.md): CIとローカル検証、レビューとマージ判断
