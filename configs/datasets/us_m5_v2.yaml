@@ -1,0 +1,22 @@
+# Issue #46 • NY取引日、両端を含む。実験CLIには各区間専用のYAMLを渡す。
+version: v2-20261223
+symbols: [US.AAPL, US.NVDA, US.MSFT]
+calendar: XNYS
+timezone: America/New_York
+session: regular
+timeframe: 5m
+periods:
+  development: {start: "2025-12-23", end: "2026-11-18"}
+  validation: {start: "2026-11-19", end: "2026-12-22"}
+  final_oos: {start: "2026-12-23", end: "2027-02-05"}
+sources:
+  webull: {bar_timestamp: start, adjustment: none, volume_unit: shares}
+  firstrate: {bar_timestamp: start, adjustment: split_only, volume_unit: shares}
+# 上記は照合対象の契約。提供元別に保持し、確認できない項目はunknown。
+rules:
+  - "AAPLを基準に、売買株数の多い半導体株NVDAと価格帯の異なるソフトウェア株MSFTを候補とする。"
+  - "2026年1月から11月18日は成績確認済み。12月18日も既存調査あり。開発・検証とも未使用扱いしない。"
+  - "変更は開発内のみ。理由・差分・旧新版の設定とハッシュを記録し、検証前に全候補と共通条件を固定する。"
+  - "検証後に変更する場合は当該区間を使用済みとし、新しい検証期間と後続の未使用期間を別版で事前登録する。"
+  - "V6で設定・評価基準を凍結。V7かつ全期間終了まで最終OOSは取得も閲覧もしない。別ディレクトリで品質確認後に一度だけ評価する。"
+  - "事前閲覧・混入時は最終OOSを失効し、新しい将来期間を登録する。未取得・欠損・#37未合格時は正式評価を保留する。"
